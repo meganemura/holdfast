@@ -119,7 +119,7 @@ module Holdfast
       remote = Open3.capture2("git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD", chdir: root, err: File::NULL).first.strip
       return remote unless remote.empty?
 
-      %w[main master].find { system("git", "rev-parse", "--verify", "--quiet", _1, chdir: root, out: File::NULL) } || "HEAD"
+      %w[main master].find { system("git", "rev-parse", "--verify", "--quiet", _1, chdir: root, out: File::NULL, err: File::NULL) } || "HEAD"
     end
 
     # A committed test only: a spec the agent wrote and left untracked, which

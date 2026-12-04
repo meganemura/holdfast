@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `holdfast check` refuses a malformed suspicion before it learns the record, so a typo is reported at once and not after the database setup and the boot test. Outside a git repository, setup no longer prints git's own `fatal: not a git repository` lines.
 - The boot test that setup runs is found in a spec folder that is a tracked symlink. Before, git listed only the symlink, no spec counted as committed, and setup ran no boot test.
 - `holdfast check` says once in its header that base did not set up, with the error, and each row starts `on head only, since base did not set up:`. Before, every row read `confirmed on head only:` or `on head (base cannot run it):`, the words for a base without the feature, and repeated the setup error.
 - A hunt whose probe database does not set up names the cause from the setup command: the line rake prints after `aborted!`, else the first line that names an error. Before, the cause was only in `.holdfast/record.json` after `--learn`. A failed setup quoted in a row, a header or `.holdfast/record.json` leaves out the `from` frames of its backtrace.

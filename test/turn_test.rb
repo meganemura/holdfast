@@ -29,6 +29,18 @@ class TurnTest < Minitest::Test
     end
   end
 
+  # A typo in a suspicion is refused at once, with one line of holdfast's
+  # own: outside git, git's errors were printed first, and the record (a
+  # database setup and a boot test in a real app) was learned before it.
+  def test_a_malformed_suspicion_is_refused_before_anything_is_learned
+    Dir.mktmpdir do |app|
+      _, err, status = Open3.capture3(RbConfig.ruby, BIN, "check", "--here", "--suspect", "- says: x", chdir: app)
+      assert_equal 1, status.exitstatus
+      assert_equal "holdfast: suspicion 1 in --suspect is not a mapping\n", err
+      refute File.exist?(File.join(app, ".holdfast/record.json"))
+    end
+  end
+
   def test_the_boot_test_is_the_smallest_committed_one
     Dir.mktmpdir do |app|
       FileUtils.mkdir_p(File.join(app, "spec/models"))

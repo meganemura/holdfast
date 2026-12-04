@@ -41,10 +41,12 @@ module Holdfast
     #: (String root, files: Array[String], inline: Array[String], ?base: String?, ?here: bool?) -> [Array[Verdict], Array[String], Place]
     def self.run(root, files:, inline:, base: nil, here: false)
       timings = {} #: Hash[String, Float]
+      # A typo in a suspicion is refused before setup, which in a real app
+      # loads databases and boots a test.
+      suspicions = parse(files, inline)
       record = Harness.timed(timings, "record") { Record.load_or_learn(root) }
       raise Holdfast::Error, "project setup failed (#{record.failure}); fix it, then holdfast run --learn" unless record.ok?
 
-      suspicions = parse(files, inline)
       change = Change.read(root, base_ref: base || record.base_branch, named: [])
       sides = change.changed? && !here ? { "base" => change.base, "head" => nil } : { "head" => nil }
       place = Place.of(root)
