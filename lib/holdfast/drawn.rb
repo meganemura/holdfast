@@ -4,33 +4,53 @@ module Holdfast
   # What an input has to draw before a row may say clean: each value the
   # change added or removed that the target can see (a member of a changed
   # list or table constant it reads, a literal a changed line compares
-  # with), and each branch the change added to it. Tests that reach a line
-  # and agree say nothing about a value none of them drew: a scope that
-  # stopped selecting `in_transit` agrees on every hold that is not in
-  # transit.
+  # with, equal sides of a comparison whose operator the change moved
+  # across equality, as `>` into `>=`), and each branch the change added to
+  # it. Tests that reach a line and agree say nothing about a value none of
+  # them drew: a scope that stopped selecting `in_transit` agrees on every
+  # hold that is not in transit.
   module Drawn
     # arm is set for a branch whose body shares the line with its condition
     # (`return x if y`): every run of that line counts it, so only branch
     # coverage, matched on the body's span, can tell whether the body ran.
+    # edge is set for a comparison the change moved across equality, as
+    # `left == right`: only an input that makes the sides equal tells the
+    # two operators apart, and no literal names that input when a side is a
+    # column.
     Need = Data.define(
       :value, #: String?
       :file, #: String
       :line, #: Integer?
       :why, #: String
-      :arm #: String?
+      :arm, #: String?
+      :edge #: String?
     )
 
     class Need
       # @rbs!
-      #   def self.new: (value: String?, file: String, line: Integer?, why: String, ?arm: String?) -> instance
+      #   def self.new: (value: String?, file: String, line: Integer?, why: String, ?arm: String?, ?edge: String?) -> instance
       #               | ...
 
-      #: (value: String?, file: String, line: Integer?, why: String, ?arm: String?) -> void
-      def initialize(value:, file:, line:, why:, arm: nil) = super
+      #: (value: String?, file: String, line: Integer?, why: String, ?arm: String?, ?edge: String?) -> void
+      def initialize(value:, file:, line:, why:, arm: nil, edge: nil) = super
+
       #: () -> String
-      def label = value ? value.inspect : "the branch at #{File.basename(file)}:#{line}"
+      def label
+        if value then value.inspect
+        elsif edge then "`#{edge}`"
+        else "the branch at #{File.basename(file)}:#{line}"
+        end
+      end
+
+      # How the recorder names a run of this comparison with equal sides.
+      #: () -> String
+      def place = "#{file}:#{line}"
     end
     COMPARE = %i[== != === include? in? eql?].freeze #: Array[Symbol]
+    # Each operator and the one that differs from it only at equality.
+    EDGES = { :> => :>=, :>= => :>, :< => :<=, :<= => :< }.freeze #: Hash[Symbol, Symbol]
+    # The same comparison with its sides swapped: `a > b` is `b < a`.
+    SWAPPED = { :> => :<, :>= => :<=, :< => :>, :<= => :>= }.freeze #: Hash[Symbol, Symbol]
     # What a test ran in a file it never reached.
     NONE = Array.new.freeze #: Array[json_value]
 
@@ -120,7 +140,38 @@ module Holdfast
       (head_vals - base_all).each { out << Need.new(value: _1, file: t.file, line: nil, why: "a changed line of #{t.name} compares with it") }
       (base_vals - head_all).each { out << Need.new(value: _1, file: t.file, line: nil, why: "#{t.name} no longer compares with it") }
       branches(head_ast, head_lines).each { |line, arm, text| out << Need.new(value: nil, file: t.file, line:, arm:, why: "the change adds `#{text}`") }
-      out.uniq { [_1.value, _1.line] }
+      edges(head_ast, head_lines, base_ast, base_lines).each do |line, left, right, was, now|
+        out << Need.new(value: nil, file: t.file, line:, edge: "#{left} == #{right}",
+                        why: "the change turns `#{was}` into `#{now}`, which differ only when both sides are equal")
+      end
+      out.uniq { [_1.value, _1.line, _1.edge] }
+    end
+
+    # Ruby reports a call at the line of its operator, which is not the
+    # receiver's first line when `a +\n b >= limit` spans two lines; the
+    # recorder names the comparison by that line.
+    #: (Prism::CallNode n) -> Integer
+    def self.operator_line(n) = (n.message_loc || n.location).start_line
+
+    # Each comparison on a changed head line whose changed base line
+    # compares the same two sides with the operator across equality from it
+    # (`>` and `>=`, either way round), as [head line, left, right, base
+    # comparison, head comparison].
+    #: (Prism::Node head_ast, Array[Integer] head_lines, Prism::Node base_ast, Array[Integer] base_lines) -> Array[[Integer, String, String, String, String]]
+    def self.edges(head_ast, head_lines, base_ast, base_lines)
+      sides = lambda do |ast, lines|
+        nodes(ast) { |n| n.is_a?(Prism::CallNode) && EDGES.key?(n.name) && lines.include?(operator_line(n)) }.filter_map do |n|
+          n = n #: Prism::CallNode
+          args = n.arguments&.arguments || []
+          [operator_line(n), n.receiver&.slice.to_s, n.name, args.first&.slice.to_s] if n.receiver && args.size == 1
+        end
+      end #: ^(Prism::Node, Array[Integer]) -> Array[[Integer, String, Symbol, String]]
+      old = sides.(base_ast, base_lines)
+      sides.(head_ast, head_lines).filter_map do |line, left, op, right|
+        across = EDGES.fetch(op)
+        was = old.find { |_, l, o, r| [l, o, r] == [left, across, right] || [l, o, r] == [right, SWAPPED.fetch(across), left] } or next
+        [line, left, right, "#{was[1]} #{was[2]} #{was[3]}", "#{left} #{op} #{right}"]
+      end
     end
 
     #: (Hash[String, json] table, String name) -> json?
@@ -190,14 +241,16 @@ module Holdfast
 
     # A value counts as drawn when one reached test wrote it on both sides:
     # the same input on base and head. Written on one side only, it came
-    # from the code under test, not from an input. A branch counts when a
-    # reached test ran its first body line on head, or, for a body on the
-    # condition's line, took that arm.
+    # from the code under test, not from an input. A comparison counts when
+    # a reached test ran it on head with both sides equal. A branch counts
+    # when a reached test ran its first body line on head, or, for a body on
+    # the condition's line, took that arm.
     #: (Array[Need] needs, Array[Stages::Diff::Outcome] outcomes, reach reach) -> Array[Need]
     def self.missing(needs, outcomes, reach)
       needs.reject do |need|
         outcomes.any? do |o|
           if need.value then sides_writing(reach, o, need.value).size == 2
+          elsif need.edge then Array(reach.dig(o.source.path, "2", Stages::Diff::EQUAL)).include?(need.place)
           elsif need.arm then Stages::Diff.ran(reach, o, "2").fetch(Stages::Diff::ARMS + need.file, NONE).include?(need.arm)
           else Stages::Diff.ran(reach, o, "2").fetch(need.file, NONE).include?(need.line)
           end

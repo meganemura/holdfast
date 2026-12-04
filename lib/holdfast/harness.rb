@@ -51,8 +51,10 @@ module Holdfast
         pins, gaps = timed(timings, "fill") { Stages::Fill.run(change, record, targets) }
         if change.changed?
           lines = Stages::Fold.changed_lines(change)
-          values = targets.flat_map { Drawn.needs(change, _1, lines) }.filter_map(&:value).uniq
-          diff = timed(timings, "diff") { Stages::Diff.run(change, record, targets, pins, values:) }
+          needs = targets.flat_map { Drawn.needs(change, _1, lines) }
+          values = needs.filter_map(&:value).uniq
+          equal = needs.select(&:edge).map(&:place).uniq
+          diff = timed(timings, "diff") { Stages::Diff.run(change, record, targets, pins, values:, equal:) }
           notes << "diff: #{diff.failure}" if diff.failure
           verdicts += Stages::Fold.run(change, targets, diff, pins, gaps)
           verdicts += timed(timings, "observe") { Stages::Observe.run(change, record, intent:, files: changed_files(change)) } if observe

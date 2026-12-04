@@ -8,6 +8,36 @@ HOLDFAST_WANTED: Array[String]
 
 HOLDFAST_DREW: Array[String]
 
+# Which of the comparisons the change moved across equality (HOLDFAST_EQUAL,
+# each "file:line" on head, comma-separated) ran with both sides equal: only
+# such an input tells `>` from `>=`. The VM compares numbers without a method
+# call, so the operators are wrapped only when there is a comparison to
+# watch, and the caller's line is read only when the sides are equal.
+HOLDFAST_EQUAL_WANTED: Array[String]
+
+HOLDFAST_EQUAL: Array[String]
+
+HOLDFAST_CWD: String
+
+# @rbs module-self Comparable
+module HoldfastEqualSides : Comparable
+  # The caller two frames up is the app's line that compared.
+  # : (untyped left, untyped right) -> void
+  def self.note: (untyped left, untyped right) -> void
+
+  # : (untyped other) -> bool
+  def <: (untyped other) -> bool
+
+  # : (untyped other) -> bool
+  def <=: (untyped other) -> bool
+
+  # : (untyped other) -> bool
+  def >: (untyped other) -> bool
+
+  # : (untyped other) -> bool
+  def >=: (untyped other) -> bool
+end
+
 # What ran since the last take, as { file => lines } and { file => arms },
 # for the app's own files. Each take clears the counts, so the file's total
 # is the union of every take.

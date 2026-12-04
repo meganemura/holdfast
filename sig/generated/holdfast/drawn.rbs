@@ -4,14 +4,19 @@ module Holdfast
   # What an input has to draw before a row may say clean: each value the
   # change added or removed that the target can see (a member of a changed
   # list or table constant it reads, a literal a changed line compares
-  # with), and each branch the change added to it. Tests that reach a line
-  # and agree say nothing about a value none of them drew: a scope that
-  # stopped selecting `in_transit` agrees on every hold that is not in
-  # transit.
+  # with, equal sides of a comparison whose operator the change moved
+  # across equality, as `>` into `>=`), and each branch the change added to
+  # it. Tests that reach a line and agree say nothing about a value none of
+  # them drew: a scope that stopped selecting `in_transit` agrees on every
+  # hold that is not in transit.
   module Drawn
     # arm is set for a branch whose body shares the line with its condition
     # (`return x if y`): every run of that line counts it, so only branch
     # coverage, matched on the body's span, can tell whether the body ran.
+    # edge is set for a comparison the change moved across equality, as
+    # `left == right`: only an input that makes the sides equal tells the
+    # two operators apart, and no literal names that input when a side is a
+    # column.
     class Need < Data
       attr_reader value(): String?
 
@@ -23,26 +28,38 @@ module Holdfast
 
       attr_reader arm(): String?
 
-      def self.new: (String? value, String file, Integer? line, String why, String? arm) -> instance
-                  | (value: String?, file: String, line: Integer?, why: String, arm: String?) -> instance
+      attr_reader edge(): String?
 
-      def self.members: () -> [ :value, :file, :line, :why, :arm ]
+      def self.new: (String? value, String file, Integer? line, String why, String? arm, String? edge) -> instance
+                  | (value: String?, file: String, line: Integer?, why: String, arm: String?, edge: String?) -> instance
 
-      def members: () -> [ :value, :file, :line, :why, :arm ]
+      def self.members: () -> [ :value, :file, :line, :why, :arm, :edge ]
+
+      def members: () -> [ :value, :file, :line, :why, :arm, :edge ]
     end
 
     class Need
-      def self.new: (value: String?, file: String, line: Integer?, why: String, ?arm: String?) -> instance
+      def self.new: (value: String?, file: String, line: Integer?, why: String, ?arm: String?, ?edge: String?) -> instance
                   | ...
 
-      # : (value: String?, file: String, line: Integer?, why: String, ?arm: String?) -> void
-      def initialize: (value: String?, file: String, line: Integer?, why: String, ?arm: String?) -> void
+      # : (value: String?, file: String, line: Integer?, why: String, ?arm: String?, ?edge: String?) -> void
+      def initialize: (value: String?, file: String, line: Integer?, why: String, ?arm: String?, ?edge: String?) -> void
 
       # : () -> String
       def label: () -> String
+
+      # How the recorder names a run of this comparison with equal sides.
+      # : () -> String
+      def place: () -> String
     end
 
     COMPARE: Array[Symbol]
+
+    # Each operator and the one that differs from it only at equality.
+    EDGES: Hash[Symbol, Symbol]
+
+    # The same comparison with its sides swapped: `a > b` is `b < a`.
+    SWAPPED: Hash[Symbol, Symbol]
 
     # What a test ran in a file it never reached.
     NONE: Array[json_value]
@@ -72,6 +89,19 @@ module Holdfast
     # : (Change change, Target t, changed_lines changed) -> Array[Need]
     def self.needs: (Change change, Target t, changed_lines changed) -> Array[Need]
 
+    # Ruby reports a call at the line of its operator, which is not the
+    # receiver's first line when `a +\n b >= limit` spans two lines; the
+    # recorder names the comparison by that line.
+    # : (Prism::CallNode n) -> Integer
+    def self.operator_line: (Prism::CallNode n) -> Integer
+
+    # Each comparison on a changed head line whose changed base line
+    # compares the same two sides with the operator across equality from it
+    # (`>` and `>=`, either way round), as [head line, left, right, base
+    # comparison, head comparison].
+    # : (Prism::Node head_ast, Array[Integer] head_lines, Prism::Node base_ast, Array[Integer] base_lines) -> Array[[Integer, String, String, String, String]]
+    def self.edges: (Prism::Node head_ast, Array[Integer] head_lines, Prism::Node base_ast, Array[Integer] base_lines) -> Array[[ Integer, String, String, String, String ]]
+
     # : (Hash[String, json] table, String name) -> json?
     def self.lookup: (Hash[String, json] table, String name) -> json?
 
@@ -95,9 +125,10 @@ module Holdfast
 
     # A value counts as drawn when one reached test wrote it on both sides:
     # the same input on base and head. Written on one side only, it came
-    # from the code under test, not from an input. A branch counts when a
-    # reached test ran its first body line on head, or, for a body on the
-    # condition's line, took that arm.
+    # from the code under test, not from an input. A comparison counts when
+    # a reached test ran it on head with both sides equal. A branch counts
+    # when a reached test ran its first body line on head, or, for a body on
+    # the condition's line, took that arm.
     # : (Array[Need] needs, Array[Stages::Diff::Outcome] outcomes, reach reach) -> Array[Need]
     def self.missing: (Array[Need] needs, Array[Stages::Diff::Outcome] outcomes, reach reach) -> Array[Need]
 

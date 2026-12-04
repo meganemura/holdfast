@@ -126,7 +126,11 @@ module Holdfast
       def self.draw_step(t, undrawn, gap)
         value = undrawn.find(&:value)
         return "send a request that takes #{undrawn.first.label}: write it as a suspicion for holdfast check, or as a request spec; then holdfast run" if t.file.start_with?("app/controllers/") && !value
-        how = value ? "an input whose record holds #{value.label}" : "an input that takes #{undrawn.first.label}"
+        edge = undrawn.find(&:edge)
+        how = if value then "an input whose record holds #{value.label}"
+              elsif edge then "an input where #{edge.label}"
+              else "an input that takes #{undrawn.first.label}"
+              end
         draft = gap&.draft
         place = draft ? "fill #{rel(draft.path)} and copy it to .holdfast/evidence/" : "add it to .holdfast/evidence/#{Holdfast.slug(t.name)}.inputs.json"
         "draw #{how}: #{place}, or write it as a suspicion for holdfast check; then holdfast run"

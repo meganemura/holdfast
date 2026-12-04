@@ -41,6 +41,62 @@ unless HOLDFAST_WANTED.empty?
   attach.enable
 end
 
+# Which of the comparisons the change moved across equality (HOLDFAST_EQUAL,
+# each "file:line" on head, comma-separated) ran with both sides equal: only
+# such an input tells `>` from `>=`. The VM compares numbers without a method
+# call, so the operators are wrapped only when there is a comparison to
+# watch, and the caller's line is read only when the sides are equal.
+HOLDFAST_EQUAL_WANTED = ENV.fetch("HOLDFAST_EQUAL", "").split(",") #: Array[String]
+HOLDFAST_EQUAL = [] #: Array[String]
+HOLDFAST_CWD = "#{Dir.pwd}/" #: String
+# @rbs module-self Comparable
+module HoldfastEqualSides
+  # The caller two frames up is the app's line that compared.
+  #: (untyped left, untyped right) -> void
+  def self.note(left, right)
+    return unless right == left && (here = Kernel.caller_locations(2, 1)&.first)
+
+    place = "#{(here.absolute_path || here.path).to_s.delete_prefix(HOLDFAST_CWD)}:#{here.lineno}"
+    HOLDFAST_EQUAL << place if HOLDFAST_EQUAL_WANTED.include?(place) && !HOLDFAST_EQUAL.include?(place)
+  end
+
+  #: (untyped other) -> bool
+  def <(other)
+    HoldfastEqualSides.note(self, other)
+    super
+  end
+
+  #: (untyped other) -> bool
+  def <=(other)
+    HoldfastEqualSides.note(self, other)
+    super
+  end
+
+  #: (untyped other) -> bool
+  def >(other)
+    HoldfastEqualSides.note(self, other)
+    super
+  end
+
+  #: (untyped other) -> bool
+  def >=(other)
+    HoldfastEqualSides.note(self, other)
+    super
+  end
+end
+unless HOLDFAST_EQUAL_WANTED.empty?
+  # Times, dates and strings compare through Comparable; BigDecimal loads
+  # with the app, so it is wrapped once it is defined.
+  [Integer, Float, Comparable].each { _1.prepend(HoldfastEqualSides) }
+  decimals = TracePoint.new(:end) do |tp|
+    next unless defined?(BigDecimal)
+
+    tp.disable
+    BigDecimal.prepend(HoldfastEqualSides)
+  end
+  decimals.enable
+end
+
 # What ran since the last take, as { file => lines } and { file => arms },
 # for the app's own files. Each take clears the counts, so the file's total
 # is the union of every take.
@@ -135,7 +191,7 @@ def holdfast_write_reach
   require "json"
   holdfast_take
   record = { "side" => ENV["TEST_ENV_NUMBER"], "test" => test.sub(%r{\A.*?\.jitcatch/}, ""), "hits" => HOLDFAST_TOTAL["hits"],
-             "drew" => HOLDFAST_DREW, "arms" => HOLDFAST_TOTAL["arms"], "examples" => HOLDFAST_EXAMPLES.compact }
+             "drew" => HOLDFAST_DREW, "equal" => HOLDFAST_EQUAL, "arms" => HOLDFAST_TOTAL["arms"], "examples" => HOLDFAST_EXAMPLES.compact }
   File.write(File.join(dir, "reach-#{ENV["TEST_ENV_NUMBER"]}-#{Process.pid}.json"), JSON.generate(record))
 end
 

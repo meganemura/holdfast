@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `holdfast run` keeps a row `unchecked` when the change moves a comparison across equality (`a + b > limit` into `a + b >= limit`) until an input makes both sides equal, and names that input: ``no input drew `a + b == limit` ``. Before, the tests that reached the line agreed on every other input and the row said `clean` with next `nothing`, though only equal sides tell the two operators apart. The recorder sees the sides only when they are equal, on Integer, Float, BigDecimal and anything Comparable (times, dates, strings).
 - Commands in one app take turns. A `holdfast check` started while `holdfast run` loaded the test databases dropped tables under it, and both setups failed (a MySQL duplicate key, a table that does not exist). The second command now says `another holdfast command runs in this app (pid N, since T); this one starts when it ends` and waits.
 - The boot test that setup runs is the smallest committed test. Before, an uncommitted spec the agent was writing could be picked, and a failing one failed setup for every later command.
 - The side setup of `holdfast run` gets ten minutes when the installed jitcatch takes `setup_timeout`, apart from the minute each test file gets. A schema load on a busy machine timed out at 60 s, and every row came back unchecked.

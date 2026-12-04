@@ -6,13 +6,16 @@ require "json"
 require "open3"
 require "tmpdir"
 require "fileutils"
+require "prism"
+require_relative "../lib/holdfast"
 
 class ReachTest < Minitest::Test
   REACH = File.expand_path("../lib/holdfast/runtime/reach.rb", __dir__)
 
-  def run_recorded(dir, script, values: nil)
+  def run_recorded(dir, script, values: nil, equal: nil)
     env = { "RUBYOPT" => "-r#{REACH}", "HOLDFAST_REACH_DIR" => File.join(dir, "reach"), "TEST_ENV_NUMBER" => "1" }
     env["HOLDFAST_VALUES"] = values if values
+    env["HOLDFAST_EQUAL"] = equal if equal
     FileUtils.mkdir_p([File.join(dir, "reach"), File.join(dir, ".jitcatch"), File.join(dir, "lib")])
     File.write(File.join(dir, "lib", "plan.rb"), "def plan(x) = x * 2\n")
     File.write(File.join(dir, ".jitcatch", "plan_test.rb"), script)
@@ -52,6 +55,22 @@ class ReachTest < Minitest::Test
       out, status = run_recorded(dir, "p HOLDFAST_WANTED\n", values:)
       assert status.success?, out
       assert_equal ["archived", "two, words", "日本"].inspect, out.lines.first.strip
+    end
+  end
+
+  # Ruby reports `a +\n b >= limit` at the operator's line, not at the
+  # line where `a` starts; a comparison named by the other line was never
+  # seen with equal sides, and its row stayed unchecked.
+  def test_a_comparison_over_two_lines_is_seen_at_the_line_the_change_names
+    base = "def over?(a, b, limit)\n  a +\n    b > limit\nend\n"
+    head = base.sub("b > limit", "b >= limit")
+    line, = Holdfast::Drawn.edges(Prism.parse(head).value, [3], Prism.parse(base).value, [3]).first
+    Dir.mktmpdir("holdfast-reach") do |dir|
+      FileUtils.mkdir_p(File.join(dir, "lib"))
+      File.write(File.join(dir, "lib", "limit.rb"), head)
+      out, status = run_recorded(dir, "require_relative \"../lib/limit\"\nover?(1, 2, 3)\n", equal: "lib/limit.rb:#{line}")
+      assert status.success?, out
+      assert_equal ["lib/limit.rb:3"], JSON.parse(File.read(Dir[File.join(dir, "reach", "*.json")].first))["equal"], out
     end
   end
 end

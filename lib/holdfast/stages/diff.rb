@@ -43,6 +43,9 @@ module Holdfast
       )
       # Where read_reach keeps the values a test file's inputs wrote.
       DREW = "(drew)"
+      # Where read_reach keeps the changed comparisons a test file ran with
+      # both sides equal, each as "file:line" (Drawn::Need#place).
+      EQUAL = "(equal)"
       # Prefix of the key that holds the branch arms a test took in one file,
       # each as "line:column-line:column", the start and end of the arm.
       ARMS = "(arms)"
@@ -62,8 +65,9 @@ module Holdfast
       # @rbs targets: Array[Target]
       # @rbs pins: Array[Fill::Pins]
       # @rbs values: Array[String]
+      # @rbs equal: Array[String]
       # @rbs return: Result
-      def self.run(change, record, targets, pins, values: [])
+      def self.run(change, record, targets, pins, values: [], equal: [])
         work = File.join(Holdfast.dir(change.root), "runs", "diff")
         FileUtils.rm_rf(work) if work.end_with?("/.holdfast/runs/diff")
         reach_dir = File.join(work, "reach")
@@ -74,7 +78,7 @@ module Holdfast
         sources.each_slice(JitCatch::Runner::FILE_CAP).with_index do |chunk, i|
           dir = File.join(work, "run#{i}")
           chunk.each { |s| FileUtils.mkdir_p(File.dirname(File.join(dir, s.path))) && FileUtils.cp(File.join(work, "all", s.path), File.join(dir, s.path)) }
-          got, failure = compare(change, record, chunk, dir, reach_dir, values)
+          got, failure = compare(change, record, chunk, dir, reach_dir, values, equal)
           outcomes += got
         end
         Result.new(outcomes:, reach: read_reach(reach_dir), failure:)
@@ -98,6 +102,7 @@ module Holdfast
           row = JSON.parse(File.read(file))
           row["hits"].each { |path, lines| reach[row["test"]][row["side"]][path] |= lines }
           reach[row["test"]][row["side"]][DREW] |= Array(row["drew"])
+          reach[row["test"]][row["side"]][EQUAL] |= Array(row["equal"])
           Hash(row["arms"]).each { |path, arms| reach[row["test"]][row["side"]][ARMS + path] |= arms }
           Hash(row["examples"]).each do |line, seen|
             own = reach["#{row["test"]}:#{line}"][row["side"]]
@@ -170,10 +175,11 @@ module Holdfast
       end
 
       # The outcomes of one chunk of tests, or none and why the setup failed.
-      #: (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values) -> [Array[Outcome], String?]
-      def self.compare(change, record, chunk, dir, reach_dir, values = [])
-        env_names = record.env_names + %w[RUBYOPT HOLDFAST_REACH_DIR HOLDFAST_VALUES] + (record.database_url ? ["DATABASE_URL"] : [])
-        saved = ENV.to_h.slice("RUBYOPT", "HOLDFAST_REACH_DIR", "DATABASE_URL", "HOLDFAST_VALUES")
+      #: (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values, ?Array[String] equal) -> [Array[Outcome], String?]
+      def self.compare(change, record, chunk, dir, reach_dir, values = [], equal = [])
+        env_names = record.env_names + %w[RUBYOPT HOLDFAST_REACH_DIR HOLDFAST_VALUES HOLDFAST_EQUAL] + (record.database_url ? ["DATABASE_URL"] : [])
+        saved = ENV.to_h.slice("RUBYOPT", "HOLDFAST_REACH_DIR", "DATABASE_URL", "HOLDFAST_VALUES", "HOLDFAST_EQUAL")
+        ENV["HOLDFAST_EQUAL"] = equal.join(",")
         ENV["HOLDFAST_VALUES"] = values.map { [_1.to_s].pack("m0") }.join(",")
         ENV["RUBYOPT"] = "-r#{File.join(RUNTIME, "reach.rb")}"
         ENV["HOLDFAST_REACH_DIR"] = reach_dir
@@ -202,7 +208,7 @@ module Holdfast
         failed = [[], "setup failed on #{e.doc["setup_failed"].map { "#{_1["side"]}: #{Array(_1["stderr"]).last}" }.join("; ")}"] #: [Array[Outcome], String?]
         failed
       ensure
-        %w[RUBYOPT HOLDFAST_REACH_DIR DATABASE_URL HOLDFAST_VALUES].each { ENV.delete(_1) }
+        %w[RUBYOPT HOLDFAST_REACH_DIR DATABASE_URL HOLDFAST_VALUES HOLDFAST_EQUAL].each { ENV.delete(_1) }
         ENV.update(saved)
       end
 

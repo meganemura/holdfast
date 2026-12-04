@@ -215,4 +215,42 @@ class SqliteTest < Minitest::Test
       assert_includes drafted, "TODO: ArrivalNotice calls a real host"
     end
   end
+
+  # `<=` turned into `<` differs only where both sides are equal. A test that
+  # ran the line with a day between them agreed on both sides, and the row
+  # said clean; it stays unchecked until an input makes the sides equal, and
+  # such an input shows the change.
+  def test_a_changed_comparison_operator_is_checked_only_by_an_input_with_equal_sides
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      model = File.join(app, "app", "models", "appointment.rb")
+      File.write(model, File.read(model).sub(/^end/, "\n  def started_by?(now)\n    starts_at <= now\n  end\nend"))
+      spec = File.join(app, "spec", "models", "appointment_spec.rb")
+      File.write(spec, File.read(spec).sub(/^end/, %(  it("has started a day after") { expect(build(:appointment, starts_at: 1.day.ago).started_by?(Time.current)).to be(true) }\nend)))
+      Open3.capture2e("git", "add", "-A", chdir: app)
+      Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "started", chdir: app)
+      File.write(model, File.read(model).sub("starts_at <= now", "starts_at < now"))
+
+      out, = holdfast(app, "run", "--budget", "30")
+      rows = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }
+      row = rows.find { _1["target"] == "Appointment#started_by?" }
+      assert row, out
+      assert_equal "unchecked", row["kind"], out
+      assert_includes row["evidence"].join("\n"), "not drawn: `starts_at == now`", out
+      assert_includes row["next"], "an input where `starts_at == now`", out
+
+      evidence = File.join(app, ".holdfast", "evidence", "appointment-started_by")
+      FileUtils.mkdir_p(evidence)
+      File.write(File.join(evidence, "edge_spec.rb"), <<~RUBY)
+        require "rails_helper"
+
+        RSpec.describe Appointment do
+          it("has started at its own start") { t = Time.current.change(usec: 0); expect(build(:appointment, starts_at: t).started_by?(t)).to be(true) }
+        end
+      RUBY
+      out, = holdfast(app, "run", "--budget", "30")
+      rows = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }
+      assert_equal "unintended_change", rows.find { _1["target"] == "Appointment#started_by?" }&.fetch("kind"), out
+    end
+  end
 end

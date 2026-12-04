@@ -78,6 +78,10 @@ module Holdfast
       # Where read_reach keeps the values a test file's inputs wrote.
       DREW: ::String
 
+      # Where read_reach keeps the changed comparisons a test file ran with
+      # both sides equal, each as "file:line" (Drawn::Need#place).
+      EQUAL: ::String
+
       # Prefix of the key that holds the branch arms a test took in one file,
       # each as "line:column-line:column", the start and end of the arm.
       ARMS: ::String
@@ -94,8 +98,9 @@ module Holdfast
       # @rbs targets: Array[Target]
       # @rbs pins: Array[Fill::Pins]
       # @rbs values: Array[String]
+      # @rbs equal: Array[String]
       # @rbs return: Result
-      def self.run: (Change change, Record record, Array[Target] targets, Array[Fill::Pins] pins, ?values: Array[String]) -> Result
+      def self.run: (Change change, Record record, Array[Target] targets, Array[Fill::Pins] pins, ?values: Array[String], ?equal: Array[String]) -> Result
 
       # test path (as in the run directory) => { "1" => {file => [lines]}, "2" => ... },
       # and the same for "<test path>:<example line>" when the recorder could
@@ -130,8 +135,8 @@ module Holdfast
       def self.setup_limit: () -> Hash[Symbol, Integer]
 
       # The outcomes of one chunk of tests, or none and why the setup failed.
-      # : (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values) -> [Array[Outcome], String?]
-      def self.compare: (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values) -> [ Array[Outcome], String? ]
+      # : (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values, ?Array[String] equal) -> [Array[Outcome], String?]
+      def self.compare: (Change change, Record record, Array[Source] chunk, String dir, String reach_dir, ?Array[String] values, ?Array[String] equal) -> [ Array[Outcome], String? ]
 
       # : (Source) -> String
       def self.shown_path: (Source) -> String
