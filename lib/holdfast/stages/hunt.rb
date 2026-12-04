@@ -115,8 +115,12 @@ module Holdfast
       def self.draft(change, record, dir, env)
         probe_env = env.merge(record.database_url ? { "DATABASE_URL" => "#{record.database_url}_seq0" } : {})
         if (setup = record.side_setup)
-          _, status = Open3.capture2e(probe_env, "/bin/sh", "-c", setup, chdir: change.root)
-          return row("(sequences)", "unchecked", "the probe database did not set up", [], "holdfast run --learn") unless status.success?
+          out, status = Open3.capture2e(probe_env, "/bin/sh", "-c", setup, chdir: change.root)
+          unless status.success?
+            error = Record.failure_lines(out).first.to_s
+            return row("(sequences)", "unchecked", "the probe database did not set up: #{error[0, 300]}", ["setup: #{setup}"],
+                       "fix the error it names, then holdfast run --learn")
+          end
         end
         # An area a person kept, merged or wrote is never drafted over.
         return nil if Dir.glob(File.join(dir, "*.rb")).any? { File.basename(_1) != "invariants.rb" }

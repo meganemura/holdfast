@@ -143,11 +143,15 @@ module Holdfast
         "tail" => status.success? ? nil : failure_lines(out) }.compact
     end
 
-    # Rake ends every failure with the same two lines; the cause is above them.
+    # The lines of a failed setup that name its cause. Rake ends every
+    # failure with the same two lines, and Ruby follows an uncaught error
+    # with `from` frames; the cause is above them. Rake prints the error
+    # right after `aborted!`, whatever its class is called.
     #: (String) -> Array[String]
     def self.failure_lines(out)
-      lines = out.lines.map(&:rstrip).reject { _1.strip.empty? || _1.start_with?("Tasks:", "(See full trace") }
-      (lines.grep(/error|refused|could not|failed|bad/i).first(4) + lines.last(2)).uniq
+      lines = out.lines.map(&:strip).reject { _1.empty? || _1.start_with?("Tasks:", "(See full trace", "from ") }
+      aborted = lines.index { _1.end_with?("aborted!") }
+      ([aborted && lines[aborted + 1]].compact + lines.grep(/error|refused|could not|failed|bad/i).first(4) + lines.last(2)).uniq
     end
 
     #: (json) -> void

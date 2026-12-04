@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A hunt whose probe database does not set up names the cause from the setup command: the line rake prints after `aborted!`, else the first line that names an error. Before, the cause was only in `.holdfast/record.json` after `--learn`. A failed setup quoted in a row, a header or `.holdfast/record.json` leaves out the `from` frames of its backtrace.
 - A hunt whose drafter found no write area says so (`the drafter found no write area`) and names the folder to write an area in by hand. Before, it said `no area touches the changed files` and `nothing to hunt for this change`, though nothing had changed.
 - A job that shares no table with a route or a Grape endpoint gets a hunt area of its own, about the table it writes most. Before, a job only joined the area of a route, so an app whose writes are all in jobs drafted no area, though the README lists jobs as a source of areas.
 - `holdfast run` keeps a row `unchecked` when the change moves a comparison across equality (`a + b > limit` into `a + b >= limit`) until an input makes both sides equal, and names that input: ``no input drew `a + b == limit` ``. Before, the tests that reached the line agreed on every other input and the row said `clean` with next `nothing`, though only equal sides tell the two operators apart. The recorder sees the sides only when they are equal, on Integer, Float, BigDecimal and anything Comparable (times, dates, strings).

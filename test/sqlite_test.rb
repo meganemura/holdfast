@@ -310,6 +310,26 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  # A hunt whose probe database did not set up said only that, and the cause
+  # was in no row. An error whose class does not say "error" is the cause
+  # too: rake prints it right after `aborted!`.
+  def test_a_hunt_whose_probe_database_does_not_set_up_names_the_error
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      holdfast(app, "check", "--here", "--suspect", '{says: "a note is kept", given: {appointment: {status: booked}}, do: "x = appointment", expect: "x.status == \"booked\""}')
+      application = File.join(app, "config", "application.rb")
+      broken = %(module Probe; class Unreachable < StandardError; end; end\nraise Probe::Unreachable, "db.internal is unreachable"\n)
+      File.write(application, File.read(application).sub(%(require "rails"\n), %(require "rails"\n#{broken})))
+      Open3.capture2e("git", "add", "-A", chdir: app)
+      Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "broken", chdir: app)
+      out, = holdfast(app, "run", "--budget", "30")
+      row = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }.find { _1["target"] == "(sequences)" }
+      assert row, out
+      assert_includes row["reason"], "the probe database did not set up: ", out
+      assert_includes row["reason"], "Probe::Unreachable: db.internal is unreachable", out
+    end
+  end
+
   # A suspicion that names `jobs` in an app with no Active Job failed on a
   # NameError inside holdfast's support code, and the row read as a broken
   # suspicion with no word of what was missing.

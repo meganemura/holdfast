@@ -66,7 +66,10 @@ module Holdfast
     # : (String root, String name, String command, Hash[String, String] extra_env) -> json
     def self.run_step: (String root, String name, String command, Hash[String, String] extra_env) -> json
 
-    # Rake ends every failure with the same two lines; the cause is above them.
+    # The lines of a failed setup that name its cause. Rake ends every
+    # failure with the same two lines, and Ruby follows an uncaught error
+    # with `from` frames; the cause is above them. Rake prints the error
+    # right after `aborted!`, whatever its class is called.
     # : (String) -> Array[String]
     def self.failure_lines: (String) -> Array[String]
 
