@@ -37,6 +37,18 @@ class SqliteTest < Minitest::Test
     app
   end
 
+  # The clinic as an app that does not load Active Job: no railtie, no jobs.
+  def without_active_job(app)
+    application = File.join(app, "config", "application.rb")
+    File.write(application, File.read(application).sub(%(require "active_job/railtie"\n), ""))
+    environment = File.join(app, "config", "environments", "test.rb")
+    File.write(environment, File.read(environment).sub(/^  config\.active_job.*\n/, ""))
+    FileUtils.rm_rf(File.join(app, "app", "jobs"))
+    Open3.capture2e("git", "add", "-A", chdir: app)
+    Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "no jobs", chdir: app)
+    app
+  end
+
   def holdfast(app, *args) = Open3.capture2e({ "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }, RbConfig.ruby, File.join(ROOT, "bin", "holdfast"), *args, chdir: app)
 
   def test_the_skill_examples_race_on_sqlite_as_on_postgresql_on_files_of_their_own
@@ -251,6 +263,18 @@ class SqliteTest < Minitest::Test
       out, = holdfast(app, "run", "--budget", "30")
       rows = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }
       assert_equal "unintended_change", rows.find { _1["target"] == "Appointment#started_by?" }&.fetch("kind"), out
+    end
+  end
+
+  # Drafting read ActiveJob::Base whether the app loaded it or not, so the
+  # hunt of an app with no Active Job drafted nothing.
+  def test_the_hunt_drafts_the_routes_of_an_app_that_does_not_load_active_job
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = without_active_job(sqlite_clinic(dir))
+      out, = holdfast(app, "run", "--budget", "30")
+      refute_includes out, "NameError", out
+      refute_includes out, "drafting the areas", out
+      refute_empty Dir[File.join(app, ".holdfast", "sequences", "*.rb")].reject { File.basename(_1) == "invariants.rb" }, out
     end
   end
 

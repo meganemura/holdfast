@@ -715,6 +715,9 @@ module Propose
 
   #: () -> Array[Draft]
   def job_drafts
+    # An app may leave active_job/railtie out; it has no job to draft.
+    return [] unless defined?(ActiveJob::Base)
+
     ActiveJob::Base.descendants.filter_map do |job|
       next if job.name.nil? || job.name == "ApplicationJob"
       # Rails' own jobs (ActionMailer::MailDeliveryJob, Active Storage's)
