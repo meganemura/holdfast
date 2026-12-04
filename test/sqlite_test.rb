@@ -310,6 +310,28 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  # A base that does not set up is not a base without the feature: the rows
+  # read "on head only" as if the change brought each result in, and each
+  # repeated the setup error.
+  def test_a_base_that_does_not_set_up_is_said_once_and_rows_do_not_read_as_a_change
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      application = File.join(app, "config", "application.rb")
+      healthy = File.read(application)
+      File.write(application, healthy.sub(%(require "rails"\n), %(require "rails"\nrequire "no_such_library_for_holdfast"\n)))
+      Open3.capture2e("git", "add", "-A", chdir: app)
+      Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "broken", chdir: app)
+      File.write(application, healthy)
+      out, = holdfast(app, "check", "--suspect", '{says: "a booked appointment stays booked", given: {appointment: {status: booked}}, do: "x = appointment", expect: "x.status == \"booked\""}')
+      assert_equal 1, out.scan("no_such_library_for_holdfast").size, out
+      assert_match(/^base \h{7} did not set up: /, out)
+      row = JSON.parse(File.readlines(File.join(app, ".holdfast", "check", "main", "check.jsonl")).last)
+      assert_equal "refuted", row["kind"], out
+      assert row["reason"].start_with?("on head only, since base did not set up: "), out
+      refute_includes row["reason"], "cannot run it", out
+    end
+  end
+
   # A hunt whose probe database did not set up said only that, and the cause
   # was in no row. An error whose class does not say "error" is the cause
   # too: rake prints it right after `aborted!`.

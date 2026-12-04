@@ -59,6 +59,10 @@ module Holdfast
       header = ["check: #{suspicions.size} suspicion(s); #{scope_line(change, here)}",
                 "kept specs: #{place.specs}/ (#{place.label}); rows: #{place.out}/check.jsonl",
                 "seconds: #{timings.map { "#{_1} #{_2}" }.join(", ")}"]
+      # Said once here, so no row presents it as a result of the change.
+      if (base_setup_error = reports.dig("base", "failure"))
+        header.insert(1, "base #{change.short(change.base)} did not set up: #{base_setup_error}; every row ran on head only")
+      end
       [rows, header, place]
     end
 
@@ -515,13 +519,19 @@ module Holdfast
       evidence += Array(head["outcomes"]).map { "ran: #{_1}" } unless head["orders"]
       evidence += Array(head["checks"]).map { check_line(_1) } unless head["orders"]
       head_only = false
+      prefix = nil #: String?
       if sides.key?("base")
         base = side_result(reports["base"], s)
         # A base that has no such method, constant, attribute or route
         # predates the feature: it is not evidence either way.
         absent = base["result"] == "could_not_run" && base["absent"] && base["absent"] != head["absent"]
+        # A base that did not set up says nothing about the feature; the
+        # header names its error once.
+        base_not_set_up = base["phase"] == "setup"
         head_only = (absent || base["result"] == "could_not_run") && head["result"] != "could_not_run"
-        line = if absent then "base cannot run it (feature absent: #{base["absent"]})"
+        prefix = "on head only, since base did not set up: " if base_not_set_up && head_only
+        line = if base_not_set_up then "did not set up (the header names the error); this row ran on head only"
+               elsif absent then "base cannot run it (feature absent: #{base["absent"]})"
                elsif base["result"] == "could_not_run" then "base could not run it (#{base["phase"] || "spec"}: #{base["error"]})"
                else
                  tail = if head["result"] == "confirmed" then base["result"] == "confirmed" ? "; it was there before the change" : "; the change brings it in"
@@ -542,10 +552,10 @@ module Holdfast
       when "confirmed"
         failure = ex&.dig("exception", "message").to_s.strip
         evidence << "spec output: #{failure.lines.first(4).map(&:strip).join(" ")}" unless failure.empty?
-        Verdict.of(target: s.says, stage: "check", kind: "confirmed", reason: "#{"confirmed on head only: " if head_only}#{head["why"]}", evidence:, repro:,
+        Verdict.of(target: s.says, stage: "check", kind: "confirmed", reason: "#{prefix || ("confirmed on head only: " if head_only)}#{head["why"]}", evidence:, repro:,
                    scope: spec_path, next_step: "keep #{spec_path}; it fails until the code is fixed")
       when "refuted"
-        Verdict.of(target: s.says, stage: "check", kind: "refuted", reason: "#{"on head (base cannot run it): " if head_only}#{describe(head).delete_prefix("refuted: ")}", evidence:, scope: spec_path,
+        Verdict.of(target: s.says, stage: "check", kind: "refuted", reason: "#{prefix || ("on head (base cannot run it): " if head_only)}#{describe(head).delete_prefix("refuted: ")}", evidence:, scope: spec_path,
                    next_step: "nothing to fix for this suspicion; delete #{spec_path} or keep it as a test")
       else
         step = case head["phase"]
