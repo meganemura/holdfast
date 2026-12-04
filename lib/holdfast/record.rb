@@ -127,9 +127,15 @@ module Holdfast
     #: (String root, String framework) -> String?
     def self.smallest_test(root, framework)
       glob = framework == "rspec" ? "spec/**/*_spec.rb" : "test/**/*_test.rb"
-      tracked, status = Open3.capture2("git", "ls-files", "-z", "--", glob.split("/").first, chdir: root, err: File::NULL)
       files = Dir.glob(glob, base: root)
-      files &= tracked.split("\0") if status.success? && !tracked.empty?
+      return nil if files.empty?
+
+      # git names a tracked symlink, not the files under it, so ask git in
+      # the folder the symlink leads to. Outside git every globbed file
+      # stands.
+      top = glob.split("/").first.to_s
+      tracked, status = Open3.capture2("git", "ls-files", "-z", chdir: File.realpath(File.join(root, top)), err: File::NULL)
+      files &= tracked.split("\0").map { "#{top}/#{_1}" } if status.success?
       files.min_by { File.size(File.join(root, _1)) }
     end
 
