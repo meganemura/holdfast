@@ -1341,12 +1341,22 @@ module Propose
     [table, selected, ([table] + selected.flat_map(&written)).uniq] #: [String, Array[Draft], Array[String]]
   end
   # An action no area took (a job that only reaches a table no resource is
-  # about) joins the area that writes most of what it touches.
+  # about) joins the area that writes most of what it touches. A job that
+  # shares no table with any area starts one about the table it writes most
+  # (or names most), so an app whose writes are all in jobs is hunted too.
   placed.each do |d|
     next if result.any? { |_, ds, _| ds.include?(d) }
 
     best = result.max_by { |_, _, own| (touches.(d) & own).size }
-    best[1] << d if best && (touches.(d) & best[2]).any?
+    if best && (touches.(d) & best[2]).any?
+      best[1] << d
+    elsif d.kind == :job
+      counts = stats[d.name][:writes].each_with_object(Hash.new(0)) { |(k, n), out| out[k.split.last] += n }
+      counts = static_tables(d.file) if counts.empty?
+      table = counts.max_by { |t, n| [n, t] }&.first or next
+      selected = [d] + makers.([d])
+      result << [table, selected, ([table] + selected.flat_map(&written)).uniq]
+    end
   end
   result
 end

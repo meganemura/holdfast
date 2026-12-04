@@ -278,6 +278,21 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  # Areas grew only from routes and endpoints, so an app whose writes are
+  # all in jobs drafted no area, and the hunt said nothing touched the change.
+  def test_a_job_that_no_route_shares_a_table_with_gets_an_area_of_its_own
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      File.write(File.join(app, "config", "routes.rb"), "Rails.application.routes.draw do\nend\n")
+      Open3.capture2e("git", "add", "-A", chdir: app)
+      Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "no routes", chdir: app)
+      out, = holdfast(app, "run", "--budget", "30")
+      areas = Dir[File.join(app, ".holdfast", "sequences", "*.rb")].reject { File.basename(_1) == "invariants.rb" }
+      assert_equal ["appointments.rb"], areas.map { File.basename(_1) }, out
+      assert_includes File.read(areas.first), "NoShowSweepJob.perform_now", out
+    end
+  end
+
   # A suspicion that names `jobs` in an app with no Active Job failed on a
   # NameError inside holdfast's support code, and the row read as a broken
   # suspicion with no word of what was missing.
