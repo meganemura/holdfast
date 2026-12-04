@@ -278,6 +278,21 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  # An error raised first in holdfast's own support code read as a broken
+  # suspicion: the row started with `spec:`, and `next` said to fix the
+  # suspicion. A suspicion that names `jobs` in an app with no Active Job
+  # raised such an error.
+  def test_an_error_raised_first_in_the_support_code_is_holdfasts_own
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = without_active_job(sqlite_clinic(dir))
+      out, = holdfast(app, "check", "--here", "--suspect", %q({says: "nothing is enqueued", given: {}, do: "x = 1", expect: "jobs.empty?"}))
+      row = JSON.parse(File.readlines(File.join(app, ".holdfast", "check", "main", "check.jsonl")).last)
+      assert_equal "could_not_run", row["kind"], out
+      assert row["reason"].start_with?("holdfast: "), out
+      assert_includes row["next"], "holdfast's own support code failed", out
+    end
+  end
+
   # The same comparison with its sides swapped needs no input of its own,
   # and a clean row names the drafted pin that never ran because it still
   # has holes, so the reader does not take the draft for evidence.

@@ -631,7 +631,10 @@ module HoldfastCheck
   rescue CouldNotRun => e
     report.merge!({ "result" => "could_not_run", "phase" => e.phase, "error" => e.message, "absent" => e.absent }.compact)
   rescue StandardError, ScriptError => e
-    report.merge!("result" => "could_not_run", "phase" => "spec", "error" => HoldfastCheck.first_lines(e))
+    # Raised first in this support file: neither the suspicion nor the app
+    # is the cause, and the row says so with its phase.
+    own = Array(e.backtrace).first.to_s.include?("holdfast_check.rb")
+    report.merge!("result" => "could_not_run", "phase" => own ? "holdfast" : "spec", "error" => HoldfastCheck.first_lines(e))
   ensure
     holdfast_truncate if acts.size > 1
     holdfast_write(report)
