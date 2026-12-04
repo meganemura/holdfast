@@ -48,7 +48,7 @@ The test environment runs no queue and caches nothing, so a change to a job's sc
 - `jobs` (or `jobs(X)`) holds every job the actions enqueue in place of running it, and lists each with its arguments, `wait`, concurrency `key` and `state`. With Solid Queue and a queue database for the test environment, the jobs go to that queue and `state` is what Solid Queue did with each (`scheduled`, `ready`, `blocked`, `finished` for one it discarded); otherwise the test adapter holds them and applies no limit, and the row says so. `run_jobs` in `do` runs each held job, and the jobs those enqueue, whatever their schedule.
 - `cache_files`, `cached(path)` or `Rails.cache` runs the actions with caching on: pages cache under a folder of their own, and Rails.cache is in memory. `cache_files` lists the cached pages by path.
 
-The row lists the jobs and the cached pages it saw.
+The row lists the jobs and the cached pages it saw. An app that does not load Active Job has no jobs to hold: a suspicion that names them is `could_not_run` (`jobs: ... this app does not load Active Job`).
 
 ```yaml
 - says: a sweep scheduled for later still charges a passed tentative appointment

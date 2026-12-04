@@ -553,6 +553,7 @@ module Holdfast
                when "given" then "fix the named part of `given` (an attribute, a factory: or a traits: key), then holdfast check again"
                when "do" then "the action raised before `expect` ran; if that error is the bug, write `expect: no error`, else fix `do`"
                when "pause" then "name a method the first action passes through as `pause: Class#method`"
+               when "jobs" then "leave `jobs`, `jobs(X)` and `run_jobs` out of the suspicion, since this app has no job to hold, then holdfast check again"
                when "holdfast"
                  "holdfast's own support code failed on the #{record.data.dig("database", "adapter") || "unknown"} adapter, not the suspicion or the app; " \
                  "report it to holdfast with this row (races and the hunt run on PostgreSQL and SQLite)"

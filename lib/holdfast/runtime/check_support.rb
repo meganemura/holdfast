@@ -466,6 +466,9 @@ module HoldfastCheck
 
     #: () -> void
     def start
+      # An app may leave active_job/railtie out; then there is no job to hold.
+      raise CouldNotRun.new("jobs", "`jobs` needs Active Job, and this app does not load Active Job (no `require \"active_job/railtie\"` or `rails/all`)") unless defined?(::ActiveJob::Base)
+
       @adapter = ActiveJob::Base.queue_adapter
       @solid = Jobs.solid?
       if @solid

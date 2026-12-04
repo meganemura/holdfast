@@ -278,18 +278,18 @@ class SqliteTest < Minitest::Test
     end
   end
 
-  # An error raised first in holdfast's own support code read as a broken
-  # suspicion: the row started with `spec:`, and `next` said to fix the
-  # suspicion. A suspicion that names `jobs` in an app with no Active Job
-  # raised such an error.
-  def test_an_error_raised_first_in_the_support_code_is_holdfasts_own
+  # A suspicion that names `jobs` in an app with no Active Job failed on a
+  # NameError inside holdfast's support code, and the row read as a broken
+  # suspicion with no word of what was missing.
+  def test_a_suspicion_that_names_jobs_in_an_app_without_active_job_says_what_is_missing
     Dir.mktmpdir("holdfast-sqlite") do |dir|
       app = without_active_job(sqlite_clinic(dir))
-      out, = holdfast(app, "check", "--here", "--suspect", %q({says: "nothing is enqueued", given: {}, do: "x = 1", expect: "jobs.empty?"}))
+      out, = holdfast(app, "check", "--here", "--suspect", '{says: "nothing is enqueued", given: {}, do: "x = 1", expect: "jobs.empty?"}')
       row = JSON.parse(File.readlines(File.join(app, ".holdfast", "check", "main", "check.jsonl")).last)
       assert_equal "could_not_run", row["kind"], out
-      assert row["reason"].start_with?("holdfast: "), out
-      assert_includes row["next"], "holdfast's own support code failed", out
+      assert_includes row["reason"], "this app does not load Active Job", out
+      refute_includes row["reason"], "inside holdfast", out
+      assert_includes row["next"], "leave `jobs`", out
     end
   end
 
