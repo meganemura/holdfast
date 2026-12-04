@@ -253,4 +253,27 @@ class SqliteTest < Minitest::Test
       assert_equal "unintended_change", rows.find { _1["target"] == "Appointment#started_by?" }&.fetch("kind"), out
     end
   end
+
+  # The same comparison with its sides swapped needs no input of its own,
+  # and a clean row names the drafted pin that never ran because it still
+  # has holes, so the reader does not take the draft for evidence.
+  def test_a_clean_row_names_the_drafted_pin_that_never_ran
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      model = File.join(app, "app", "models", "appointment.rb")
+      File.write(model, File.read(model).sub(/^end/, "\n  def started_by?(now)\n    starts_at <= now\n  end\nend"))
+      spec = File.join(app, "spec", "models", "appointment_spec.rb")
+      File.write(spec, File.read(spec).sub(/^end/, %(  it("has started a day after") { expect(build(:appointment, starts_at: 1.day.ago).started_by?(Time.current)).to be(true) }\nend)))
+      Open3.capture2e("git", "add", "-A", chdir: app)
+      Open3.capture2e("git", "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-qm", "started", chdir: app)
+      File.write(model, File.read(model).sub("starts_at <= now", "now >= starts_at"))
+
+      out, = holdfast(app, "run", "--budget", "30")
+      row = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }.find { _1["target"] == "Appointment#started_by?" }
+      assert row, out
+      assert_equal "clean", row["kind"], out
+      assert_includes row["evidence"].join("\n"), "drafted pin not filled, so it never ran: .holdfast/drafts/appointment-started_by.inputs.json", out
+      assert_includes row["next"], "fill now", out
+    end
+  end
 end

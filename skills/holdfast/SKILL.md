@@ -95,7 +95,7 @@ A row is `clean` only when, besides reaching the lines, an input drew each value
 | `bug_suspect` | A hunt broke a rule or raised. Fix the code, or declare the error. |
 | `unchecked` | Do what `next` says. Never report it as safe. |
 | `intended_change` | A difference you marked as meant, or new behavior only new specs run (an added method, or an added branch the agreeing tests never took). Confirm the head value is what the intent wants. |
-| `clean` | Covers only the evidence it lists. A drafted pin whose inputs built no record (`returns: []` in `.holdfast/runs/<slug>/observed.json`) checked nothing: write the case as a suspicion. |
+| `clean` | Covers only the evidence it lists. A drafted pin that still has holes never ran; the row names it (`drafted pin not filled`), and `next` says what to fill. A drafted pin whose inputs built no record (`returns: []` in `.holdfast/runs/<slug>/observed.json`) checked nothing: write the case as a suspicion. |
 
 Evidence goes under `.holdfast/evidence/<slug>` (the row's `next` names the path): `<slug>/*_spec.rb` tests (under `change/` when meant to fail on base), or `<slug>.inputs.json` pin inputs (copy the draft from `.holdfast/drafts/`, fill each `{"fill": ...}`, mark `"change": true` where the intent changes the result). `--target NAME` with nothing changed pins NAME before you edit it.
 

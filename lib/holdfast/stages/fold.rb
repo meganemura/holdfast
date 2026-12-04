@@ -132,7 +132,7 @@ module Holdfast
               else "an input that takes #{undrawn.first.label}"
               end
         draft = gap&.draft
-        place = draft ? "fill #{rel(draft.path)} and copy it to .holdfast/evidence/" : "add it to .holdfast/evidence/#{Holdfast.slug(t.name)}.inputs.json"
+        place = draft ? "fill #{draft.holes.join(", ")} in #{rel(draft.path)} and copy it to .holdfast/evidence/" : "add it to .holdfast/evidence/#{Holdfast.slug(t.name)}.inputs.json"
         "draw #{how}: #{place}, or write it as a suspicion for holdfast check; then holdfast run"
       end
 
@@ -186,8 +186,13 @@ module Holdfast
                      evidence: fresh.map { "only head-only specs took #{_1.label} (#{_1.why})" } + details,
                      next_step: "confirm the new spec states what the intent wants for #{fresh.first.label}")
         elsif agree.any?
+          # A draft that still has holes never ran: the inputs it would draw
+          # are not part of the claim, and the row says so.
+          unfilled = gap&.draft
+          details << "drafted pin not filled, so it never ran: #{rel(unfilled.path)} needs #{unfilled.holes.join(", ")}" if unfilled
           Verdict.of(target: t.name, stage: "diff", scope:, kind: "clean", reason: t.added? ? "added; #{agree.size} test(s) of its callers ran on both sides, reached it on head, and agree" : "#{agree.size} test(s) ran on both sides, reached#{span}, and agree",
-                     evidence: details, next_step: "nothing; the claim covers only the tests in scope")
+                     evidence: details,
+                     next_step: unfilled ? "the claim covers only the tests in scope; to draw more inputs, fill #{unfilled.holes.join(", ")} in #{rel(unfilled.path)}, copy it to .holdfast/evidence/, then holdfast run" : "nothing; the claim covers only the tests in scope")
         else
           unchecked_method(t, scope, details, span, pin, gap)
         end
