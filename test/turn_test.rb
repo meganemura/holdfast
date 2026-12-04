@@ -25,7 +25,28 @@ class TurnTest < Minitest::Test
         out.close
         err.close
       end
-      assert_match(/\Apid \d+, since /, File.read(File.join(app, ".holdfast/turn.lock")))
+      assert_equal "", File.read(File.join(app, ".holdfast/turn.lock")), "a command that ended still names itself as the holder"
+    end
+  end
+
+  # The holder's line stayed after it ended, so a command that waited on the
+  # next holder named the one that had already ended.
+  def test_a_waiter_names_the_command_that_holds_the_turn_not_one_that_ended
+    Dir.mktmpdir do |app|
+      _, status = Open3.capture2e(RbConfig.ruby, BIN, "check", "--here", "--suspect", "- says: x", chdir: app)
+      refute status.success?
+      lock = File.join(app, ".holdfast/turn.lock")
+      assert_equal "", File.read(lock)
+
+      File.open(lock, File::RDWR) do |held|
+        held.flock(File::LOCK_EX)
+        out, err, waiter = Open3.popen3(RbConfig.ruby, BIN, "check", "--here", "--suspect", "- says: x", chdir: app).values_at(1, 2, 3)
+        assert_equal "holdfast: another holdfast command runs in this app; this one starts when it ends\n", err.gets
+        held.flock(File::LOCK_UN)
+        waiter.value
+        out.close
+        err.close
+      end
     end
   end
 

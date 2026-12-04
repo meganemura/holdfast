@@ -94,7 +94,13 @@ module Holdfast
         file.write("pid #{Process.pid}, since #{Time.now.utc.iso8601}")
         file.flush
         ENV["HOLDFAST_TURN"] = File.expand_path(root)
-        yield
+        begin
+          yield
+        ensure
+          # A command that ended names no one: a later waiter reads the file
+          # before the next holder writes its own line.
+          file.truncate(0)
+        end
       ensure
         ENV.delete("HOLDFAST_TURN")
       end

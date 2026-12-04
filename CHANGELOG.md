@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A command that ends clears its line in `.holdfast/turn.lock`, so a command that waits names the one that holds the turn, never one that already ended.
 - `holdfast check` refuses a malformed suspicion before it learns the record, so a typo is reported at once and not after the database setup and the boot test. Outside a git repository, setup no longer prints git's own `fatal: not a git repository` lines.
 - The boot test that setup runs is found in a spec folder that is a tracked symlink. Before, git listed only the symlink, no spec counted as committed, and setup ran no boot test.
 - `holdfast check` says once in its header that base did not set up, with the error, and each row starts `on head only, since base did not set up:`. Before, every row read `confirmed on head only:` or `on head (base cannot run it):`, the words for a base without the feature, and repeated the setup error.
