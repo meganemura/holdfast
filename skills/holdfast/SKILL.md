@@ -142,6 +142,8 @@ Sequences.define("desk") do
 end
 ```
 
+When the drafter found no write area (`the drafter found no write area`), write one `Sequences.define` per table the app writes into `.holdfast/sequences/<area>.rb`, in the shape of the example above, then run again.
+
 Each drafted area holds the actions that write the same tables, so a bug that needs two areas (a withdrawal, then the intake job) is out of reach. Merge them: move the pools, actions, failures and invariants into one `Sequences.define` and delete the other files. A hunt drafts again only when `.holdfast/sequences/` holds no area, so a merged area stays.
 
 A `bug_suspect` row names the broken rule, and its log holds the shortest sequence as a numbered narrative and an `it` block that replays it. Every hunt shrinks: shrinking stops after a quarter of the area's time limit, between 15 and 60 s (`SEQ_SHRINK_SECONDS` sets it), and the row then says `shrinking stopped`; when the area's time limit cut it first, the row says `not shrunk`. Either way the log holds the shortest sequence found so far. A twins pair the two doors cannot feed the same inputs (one picks a record the other takes from the sign-in, or one makes a new unique value) is listed as not reached; drop the `twins` line or give both doors the same params. A partly checked area lists each action that was only refused (with up to three refusals, most common first, and the param to change) or never drawn: make the record in the area's `setup`, narrow a `pool`, or change the draws, then run again. An area the time limit stopped between cases says `cut by the time limit after N of M cases`; what ran still counts.

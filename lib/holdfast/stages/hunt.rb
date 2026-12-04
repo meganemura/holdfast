@@ -33,6 +33,11 @@ module Holdfast
         return [drafted] if drafted.is_a?(Verdict)
 
         areas = Dir.glob(File.join(dir, "*.rb")).reject { File.basename(_1) == "invariants.rb" }.sort
+        if areas.empty?
+          return [row("(sequences)", "unchecked", "the drafter found no write area: no route, Grape endpoint or job of this app writes a table it could find", [],
+                      "write an area by hand in #{Fold.rel(File.join(dir, "<area>.rb"))} with the actions that write the app's tables, in the shape of the skill's `Sequences.define(\"desk\")`, then holdfast run")]
+        end
+
         areas = touching(areas, files) if files
         return [row("(sequences)", "unchecked", "no area touches the changed files", [], "nothing to hunt for this change")] if areas.empty?
 

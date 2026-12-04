@@ -293,6 +293,23 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  # With nothing changed and nothing drafted, the row said no area touched
+  # the changed files and that there was nothing to hunt.
+  def test_a_hunt_that_drafted_no_area_says_so_and_names_the_file_to_write
+    Dir.mktmpdir("holdfast-sqlite") do |dir|
+      app = sqlite_clinic(dir)
+      File.write(File.join(app, "config", "routes.rb"), "Rails.application.routes.draw do\nend\n")
+      without_active_job(app)
+      out, = holdfast(app, "run", "--budget", "30")
+      row = File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")).map { JSON.parse(_1) }.find { _1["target"] == "(sequences)" }
+      assert row, out
+      assert_equal "unchecked", row["kind"], out
+      assert_includes row["reason"], "found no write area", out
+      assert_includes row["next"], ".holdfast/sequences/", out
+      assert_includes row["next"], %(Sequences.define("desk")), out
+    end
+  end
+
   # A suspicion that names `jobs` in an app with no Active Job failed on a
   # NameError inside holdfast's support code, and the row read as a broken
   # suspicion with no word of what was missing.
