@@ -1,8 +1,9 @@
-# The boot test the record picks from an app's files alone, with no
-# database.
+# What the record learns from an app's files alone: the boot test it picks
+# and the database URL it names. Neither needs a database.
 require "minitest/autorun"
 require "tmpdir"
 require "fileutils"
+require "uri"
 require_relative "../lib/holdfast"
 
 class RecordTest < Minitest::Test
@@ -42,6 +43,19 @@ class RecordTest < Minitest::Test
       write(app, "spec/models/new_spec.rb", "raise \"half written\"\n")
 
       assert_nil Holdfast::Record.smallest_test(app, "rspec")
+    end
+  end
+
+  # An @ or a / in a password ends the user part or the host of a URL
+  # unless it is encoded.
+  def test_a_password_with_an_at_sign_and_a_slash_keeps_the_host_and_reads_back
+    Dir.mktmpdir do |dir|
+      write(dir, "config/database.yml", "test:\n  adapter: postgresql\n  username: app\n  password: p@ss/word\n  host: db\n")
+      url = URI.parse(Holdfast::Record.read_facts(dir).dig("database", "url"))
+
+      assert_equal "db", url.host
+      assert_equal "app", URI.decode_www_form_component(url.user)
+      assert_equal "p@ss/word", URI.decode_www_form_component(url.password)
     end
   end
 end
