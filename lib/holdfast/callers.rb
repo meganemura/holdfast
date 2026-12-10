@@ -120,10 +120,10 @@ module Holdfast
     end
 
     # The column a scope compares with the constant: `where(status: OPEN)`.
-    #: (String? source, String const) -> String?
+    #: (String source, String const) -> String?
     def self.where_column(source, const)
       col = nil #: String?
-      walk(Prism.parse(source.to_s).value) do |n|
+      walk(Prism.parse(source).value) do |n|
         next unless n.is_a?(Prism::CallNode) && %i[where not].include?(n.name) && n.arguments
 
         hashes = n.arguments.arguments.grep(Prism::KeywordHashNode) #: Array[Prism::KeywordHashNode]
@@ -139,10 +139,8 @@ module Holdfast
       col
     end
 
-    #: (Prism::Node? node) { (Prism::Node) -> void } -> void
+    #: (Prism::Node node) { (Prism::Node) -> void } -> void
     def self.walk(node, &block)
-      return unless node
-
       yield node
       node.compact_child_nodes.each { walk(_1, &block) }
     end

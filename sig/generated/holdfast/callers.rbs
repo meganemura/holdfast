@@ -67,10 +67,10 @@ module Holdfast
     def self.other_strings: (Change change, String file) -> Array[String]
 
     # The column a scope compares with the constant: `where(status: OPEN)`.
-    # : (String? source, String const) -> String?
-    def self.where_column: (String? source, String const) -> String?
+    # : (String source, String const) -> String?
+    def self.where_column: (String source, String const) -> String?
 
-    # : (Prism::Node? node) { (Prism::Node) -> void } -> void
-    def self.walk: (Prism::Node? node) { (Prism::Node) -> void } -> void
+    # : (Prism::Node node) { (Prism::Node) -> void } -> void
+    def self.walk: (Prism::Node node) { (Prism::Node) -> void } -> void
   end
 end

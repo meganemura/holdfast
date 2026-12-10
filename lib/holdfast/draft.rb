@@ -233,10 +233,8 @@ end
       found
     end
 
-    #: (Prism::Node? node) { (Prism::Node) -> void } -> void
+    #: (Prism::Node node) { (Prism::Node) -> void } -> void
     def walk(node, &block)
-      return unless node
-
       yield node
       node.compact_child_nodes.each { walk(_1, &block) }
     end

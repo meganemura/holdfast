@@ -104,8 +104,8 @@ module Holdfast
     # : (String? source, String name) -> Prism::DefNode?
     def method_node: (String? source, String name) -> Prism::DefNode?
 
-    # : (Prism::Node? node) { (Prism::Node) -> void } -> void
-    def walk: (Prism::Node? node) { (Prism::Node) -> void } -> void
+    # : (Prism::Node node) { (Prism::Node) -> void } -> void
+    def walk: (Prism::Node node) { (Prism::Node) -> void } -> void
 
     # : (String?) -> bool
     def date_default?: (String?) -> bool
