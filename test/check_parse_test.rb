@@ -68,7 +68,7 @@ def test_ruby_in_place_of_the_attributes_and_plain_values_build_without_a_factor
   def test_do_and_expect_share_locals_and_ivars
     s = parse(%(- says: x\n  given: {fine: {}}\n  do: "payment = fine.pay; @n = 1; fine = 2"\n  expect: payment.ok? && @n == 1\n)).first
     assert_equal %i[payment], s.shared
-    spec = Holdfast::Check.spec(s, Struct.new(:helper).new("rails_helper"))
+    spec = Holdfast::Check.spec(s, Holdfast::Record.new({ "helper" => "rails_helper" }))
     assert_includes spec, "payment = nil # set by `do`, read by `expect`"
     assert_includes spec, "shared: binding,"
     error = assert_raises(Holdfast::Error) { parse(%(- says: x\n  do: a.call\n  expect: "@payment.ok?"\n)) }
