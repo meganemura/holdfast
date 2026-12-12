@@ -146,7 +146,10 @@ base にないメソッド、カラム、ルートを呼ぶ疑いは head でだ
 各対象の名前を含むテストを base と head で走らせ、各メソッドの引数からピンの下書きを作ります。
 行は `unintended_change`（base で通り head で失敗する）、`intended_change`（意図したと印を付けた違い、または変更で足したテストだけが通る新しい振る舞い）、`unchecked`（誰も引いていない値を示すので、それを疑いとして書く）、`clean`（示した証拠だけを保証する）のいずれかです。
 この部分は [jitcatch](https://github.com/meganemura/jitcatch) と [branchout](https://github.com/meganemura/branchout) を使います。
-どちらも holdfast といっしょに入ります。
+どちらも holdfast と一緒にインストールされます。
+
+未リリース版の holdfast には、0.2.1 以降の 0.x 系の jitcatch が必要です。
+Rails アプリがリポジトリのサブディレクトリにある場合、jitcatch はそのアプリのディレクトリを起点に変更を検査します。
 
 ## 何も変わっていないときの探索
 

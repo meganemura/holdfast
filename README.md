@@ -120,6 +120,9 @@ rows: .holdfast/check/skip-tentative/check.jsonl; kept specs: spec/holdfast/skip
 
 `holdfast run` checks a change without suspicions. It gives each changed method a row, and the callers of a changed constant or scope too, runs the tests that name each target on base and head, and drafts pins from each method's parameters. A row is `unintended_change` (passes on base, fails on head), `intended_change` (a difference you marked as meant, or new behavior that only the change's new specs run), `unchecked` (with the value nobody drew, to write as a suspicion), or `clean` (covering only the evidence it lists). This part runs on [jitcatch](https://github.com/meganemura/jitcatch) and [branchout](https://github.com/meganemura/branchout), which come with holdfast.
 
+In the unreleased version, holdfast requires jitcatch 0.2.1 or later in the 0.x series.
+If the Rails app is in a subdirectory of the repository, jitcatch checks changes from the app directory.
+
 ## Hunt when nothing changed
 
 `holdfast run` with no change drafts one sequence definition per write area of the app (routes, Grape endpoints, jobs) into `.holdfast/sequences/`. It then runs random orders of their actions against the test database, under invariants, other time zones, two actions interleaved at an outside call, a job held after its first batch load, and an accepted request sent once more. A failure is shrunk to the shortest sequence, for at most 60 seconds. A connection to any host but this machine is refused, and the area reports the real service it reached; write a fake of that service in the area's file. `--budget SECONDS` caps the run (default 600). On the clinic app, with a budget of 120 seconds:
