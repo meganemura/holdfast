@@ -41,6 +41,34 @@ class SqliteTest < Minitest::Test
     app
   end
 
+  def test_check_support_names_only_known_absences_and_always_shows_an_outcome
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir)
+      script = <<~'RUBY'
+        require_relative "config/environment"
+        require "holdfast/runtime/check_support"
+        show = Object.new.extend(HoldfastCheck)
+        failure = NameError.new("uninitialized constant Missing")
+        puts JSON.generate([
+          HoldfastCheck.absent(failure),
+          HoldfastCheck.absent(NameError.new("uninitialized constant Missing", :Missing)),
+          HoldfastCheck.absent(ActionController::RoutingError.new("")),
+          HoldfastCheck.absent(NoMethodError.new("missing", :fetch, receiver: Class.new.new)),
+          show.send(:holdfast_show, Class.new.new),
+          HoldfastCheck.first_lines(RuntimeError.new("")),
+          HoldfastCheck::Job.new("Deliver", [], nil, nil, "ready").inspect,
+          HoldfastCheck::Job.new("Deliver", [], 2, nil, "scheduled").inspect
+        ])
+      RUBY
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      assert_equal [nil, "no constant Missing", "no route", "no method fetch on an anonymous class",
+                    "(anonymous class)", "RuntimeError", "Deliver() ready", "Deliver() in 2s scheduled"],
+                   JSON.parse(out.lines.last)
+    end
+  end
+
   def test_a_change_with_no_targets_writes_no_json_lines
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir)

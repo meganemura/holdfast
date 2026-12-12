@@ -77,6 +77,8 @@ In a change (the tree differs from the base branch, or `--base REF`), each suspi
 | `refuted` | `expect` held; each observed value is listed | Nothing to fix for this suspicion. |
 | `could_not_run` | Nothing was checked: the row names the `given` key and its error, the `do` line that raised, a request with no route or one turned away (401, 403), or that no pause point was reached (with the app methods the action called, to name as `pause`) | Fix the suspicion, run again. |
 
+A missing constant must be named to count as an absent feature. An unnamed NameError alone cannot establish that the base lacks the feature.
+
 An error that app code raised is how the action ended, and `expect` is checked against it. An error from your own line (a misspelt name, a wrong argument list) is could_not_run. A could_not_run row that starts `holdfast:` failed in holdfast's own support code, and its `next` names the database adapter: neither the suspicion nor the app is the cause. Each branch keeps its own specs and rows: `.holdfast/check/<branch>/check.md` is the summary, `check.jsonl` beside it has every row.
 
 ## Check a change: holdfast run

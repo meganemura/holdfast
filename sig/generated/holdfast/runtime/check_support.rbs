@@ -509,8 +509,8 @@ module HoldfastCheck
   # : (Hash[String, untyped] run) -> String
   def self.end_text: (Hash[String, untyped] run) -> String
 
-  # : (untyped value) -> String?
-  def holdfast_show: (untyped value) -> String?
+  # : (untyped value) -> String
+  def holdfast_show: (untyped value) -> String
 
   # SQLite has no TRUNCATE; DELETE with the foreign keys off empties the
   # tables in any order, and sqlite_sequence holds the ids to restart.

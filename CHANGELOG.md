@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Suspicion reports keep empty routing errors and anonymous return values readable. A NameError without a name no longer counts as evidence that a constant is missing.
+
 - A test must exercise each changed branch even when several share a line. Coverage uses the full body of an arm with several statements.
 - Pin drafts include required arguments after a rest parameter and ask for explicit inputs for destructured arguments instead of crashing.
 

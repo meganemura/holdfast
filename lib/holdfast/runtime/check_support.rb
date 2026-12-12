@@ -230,7 +230,8 @@ module HoldfastCheck
   #: (Exception error) -> String?
   def self.absent(error)
     case error
-    when ActionController::RoutingError then "no route: #{error.message.lines.first.strip}"
+    when ActionController::RoutingError
+      ["no route", error.message.lines.first.to_s.strip].reject(&:empty?).join(": ")
     when ActiveModel::UnknownAttributeError then "no column #{error.attribute} on #{error.record.class.name}"
     when ActiveModel::MissingAttributeError
       # Only a write: "missing attribute" on a read is a column the query did
@@ -243,12 +244,18 @@ module HoldfastCheck
       rescue ArgumentError
         NO_RECEIVER
       end
-      if error.name && !receiver.equal?(NO_RECEIVER)
-        "no method #{error.name} on #{receiver.is_a?(Module) ? receiver.name : receiver.class.name}" unless receiver.nil?
+      name = error.name
+      if name && !receiver.equal?(NO_RECEIVER)
+        return if receiver.nil?
+
+        owner = receiver.is_a?(Module) ? receiver : receiver.class
+        "no method #{name} on #{owner.name || "an anonymous class"}"
       elsif (m = error.message.match(/undefined method ['`]([^']+)' for (?:an instance of |class |module )?(\S+)/)) && m[2] != "nil"
         "no method #{m[1]} on #{m[2]}"
       end
-    when NameError then "no constant #{error.name}" if error.message.start_with?("uninitialized constant")
+    when NameError
+      name = error.name
+      "no constant #{name}" if name && error.message.start_with?("uninitialized constant")
     when ActiveRecord::StatementInvalid
       return unless error.cause.class.name.to_s.end_with?("UndefinedColumn", "UndefinedTable")
 
@@ -257,7 +264,7 @@ module HoldfastCheck
       when /column (\w+)\.(\w+) does not exist/ then "no column #{$2} on #{$1}"
       when /column "(\w+)" does not exist/ then "no column #{$1}"
       when /relation "(\w+)" does not exist/ then "no table #{$1}"
-      else "no column or table: #{error.message.lines.first.strip[0, 160]}"
+      else "no column or table: #{error.message.lines.first.to_s.strip[0, 160]}"
       end
     end
   end
@@ -394,7 +401,10 @@ module HoldfastCheck
     # @rbs @seen: Hash[[String?, Symbol], Array[Array[untyped]]]
 
     #: (Array[call_spec] specs) -> void
-    def initialize(specs) = (@specs = specs) && (@seen = Hash.new { |h, k| h[k] = [] })
+    def initialize(specs)
+      @specs = specs
+      @seen = Hash.new { |h, k| h[k] = [] }
+    end
 
     #: () -> Array[call_spec]
     def watch
@@ -431,7 +441,10 @@ module HoldfastCheck
 
   class Job
     #: () -> String
-    def inspect = "#{job}(#{args.map(&:inspect).join(", ")})#{" in #{wait}s" if wait&.positive?}#{" key #{key}" if key} #{state}"
+    def inspect
+      delay = wait
+      "#{job}(#{args.map(&:inspect).join(", ")})#{" in #{delay}s" if delay&.positive?}#{" key #{key}" if key} #{state}"
+    end
     alias to_s inspect
   end
 
@@ -658,7 +671,8 @@ module HoldfastCheck
            text = (File.readlines(m[1])[m[2].to_i - 1].to_s.strip rescue "")
            " at #{m[1][%r{spec/holdfast/.*}]}:#{m[2]} `#{text[0, 160]}`"
          end
-    "#{error.class}: #{error.message.lines.first.to_s.strip}#{own}#{at}"
+    summary = [error.class.to_s, error.message.lines.first.to_s.strip].reject(&:empty?).join(": ")
+    "#{summary}#{own}#{at || ""}"
   end
 
   #: (given_block given, Array[Act] acts, Array[Expect] expects, Array[call_spec] calls, String? pause, Binding? shared) -> Hash[String, untyped]
@@ -781,7 +795,7 @@ module HoldfastCheck
     rescue StandardError => err
       # A value that is nil because the action raised (no response, no
       # result) is how the action ended, not a mistake in the suspicion.
-      raised = scope.error || scope.errors.compact.first
+      raised = scope.error || scope.errors.find { !_1.nil? }
       if raised && err.is_a?(NoMethodError) && (err.receiver rescue :none).nil?
         needs = HoldfastCheck.receiver_of(e.text, err.name) || "a value"
         return { "expect" => e.text, "holds" => false, "observed" => "do raised #{holdfast_show(raised)}",
@@ -828,7 +842,8 @@ module HoldfastCheck
       defined = t.defined_class #: untyped
       owner = defined
       owner = owner.attached_object if owner.singleton_class?
-      called << "#{owner.name}#{defined.singleton_class? ? "." : "#"}#{t.method_id}" if owner.name
+      method_id = t.method_id
+      called << "#{owner.name}#{defined.singleton_class? ? "." : "#"}#{method_id}" if owner.name && method_id
     end
     tp.enable(target_thread: Thread.current) { yield }
   end
@@ -960,7 +975,7 @@ module HoldfastCheck
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + limit
     until thread.join(0.01)
       return true if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-      return true if conn.select_value("SELECT 1 FROM pg_locks WHERE pid = #{Integer(pid)} AND NOT granted LIMIT 1")
+      return true if conn.select_value("SELECT 1 FROM pg_locks WHERE pid = #{conn.quote(pid)} AND NOT granted LIMIT 1")
     end
     false
   end
@@ -1006,18 +1021,17 @@ module HoldfastCheck
   #: (Hash[String, untyped] run) -> String
   def self.end_text(run) = "[#{Array(run["ends"]).join(", ")}; #{run["checks"].map { "#{_1["expect"]} #{_1["holds"] ? "holds" : "fails"}#{" (#{_1["observed"]})" if _1["observed"]}" }.join("; ")}]"
 
-  #: (untyped value) -> String?
+  #: (untyped value) -> String
   def holdfast_show(value)
     case value
     when ActiveRecord::Base
       state = %w[status state].find { value.has_attribute?(_1) }
       "#{value.class.name}##{value.id}#{"(#{state}: #{value[state].inspect})" if state}"
     when Array then value.size <= 3 ? "[#{value.map { holdfast_show(_1) }.join(", ")}]" : "#{value.size} items"
-    when Hash then value.inspect[0, 160]
+    when Hash, String then value.inspect.each_char.take(160).join
     when nil, true, false, Numeric, Symbol then value.inspect
-    when String then value.inspect[0, 160]
     when Exception then "#{value.class}: #{value.message.lines.first.to_s.strip[0, 300]}"
-    else value.inspect.then { _1.size <= 160 && !_1.start_with?("#<") ? _1 : value.class.name }
+    else value.inspect.then { _1.size <= 160 && !_1.start_with?("#<") ? _1 : (value.class.name || "(anonymous class)") }
     end
   end
 
