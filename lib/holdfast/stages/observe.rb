@@ -57,15 +57,25 @@ module Holdfast
         failed = sides.select { |_, r| r[:error] }
         return failed.map { |side, r| row("(observe)", "unchecked", "the #{side} side did not run: #{r[:error]}", [], "read #{Fold.rel(r[:log])}, fix the setup, then holdfast run --observe") } if failed.any?
 
-        diffs = compare(sides["base"][:lines], sides["head"][:lines])
-        steps = sides["head"][:lines].size
-        return [row("(observe)", "clean", "#{steps} step(s) in #{areas.size} area(s) observed the same on both sides", [],
-                    "nothing; the claim covers only these orderings and draws", scope: areas.map { File.basename(_1, ".rb") }.join(", "))] if diffs.empty?
+        rows(sides["base"][:lines], sides["head"][:lines], areas, intent)
+      end
+
+      #: (Array[json] base, Array[json] head, Array[String] areas, String? intent) -> Array[Verdict]
+      def self.rows(base, head, areas, intent)
+        diffs = compare(base, head)
+        gaps = [] #: Array[Verdict]
+        unless complete?(base, head)
+          gaps << row("(observe)", "unchecked", "not all orderings produced matching steps on both sides",
+                      ["base: #{base.size} step(s), head: #{head.size} step(s)"],
+                      "check the setup and logs in .holdfast/runs/observe/, then holdfast run --observe")
+        end
+        return [row("(observe)", "clean", "#{head.size} step(s) in #{areas.size} area(s) observed the same on both sides", [],
+                    "nothing; the claim covers only these orderings and draws", scope: areas.map { File.basename(_1, ".rb") }.join(", "))] if gaps.empty? && diffs.empty?
 
         said = intent.to_s.downcase.scan(/[a-z][a-z_]{3,}/) #: Array[String]
         words = said.uniq - %w[that with from this have should when then into only also each same than they them]
         groups = diffs.group_by { [_1.area, _1.action, _1.what] } #: Hash[[String, String, String], Array[Diff]]
-        groups.map { |(area, action, what), ds| diff_row(area, action, what, ds, words) }
+        gaps + groups.map { |(area, action, what), ds| diff_row(area, action, what, ds, words) }
       end
 
       # What one side observed, { lines:, log: }, or why it did not run, { error:, log: }.
@@ -85,9 +95,12 @@ module Holdfast
         lines = [] #: Array[json]
         areas.each do |area|
           out_file = File.join(work, "#{side}-#{File.basename(area, ".rb")}.jsonl")
-          out, = Open3.capture2e(side_env.merge("SEQ_OBSERVE" => out_file, "TEST_ENV_NUMBER" => number), "bundle", "exec", "rspec", area, chdir: app)
+          out, run_status = Open3.capture2e(side_env.merge("SEQ_OBSERVE" => out_file, "TEST_ENV_NUMBER" => number), "bundle", "exec", "rspec", area, chdir: app)
           File.write(log, out, mode: "a")
-          lines += File.readlines(out_file).map { JSON.parse(_1) } if File.file?(out_file)
+          unless run_status.success? && File.size?(out_file)
+            return { error: "#{File.basename(area)} did not finish with observations", log: }
+          end
+          lines += File.readlines(out_file).map { JSON.parse(_1) }
         end
         { lines:, log: } #: side
       ensure
@@ -97,22 +110,46 @@ module Holdfast
         end
       end
 
+      # Each ordering should have one row for every action. A failed setup
+      # produces a single row numbered zero, even if it fails on both sides.
+      #: (Array[json] base, Array[json] head) -> bool
+      def self.complete?(base, head)
+        return false if base.empty? || base.size != head.size
+
+        orders = base.group_by { [_1["area"], _1["index"]] }
+        other = head.group_by { [_1["area"], _1["index"]] }
+        orders.all? do |key, steps|
+          sequence = steps.first.fetch("seq")
+          [steps, other.fetch(key, [])].all? do |group|
+            sorted = group.sort_by { _1["step"] }
+            sorted.map { _1["action"] } == sequence &&
+              sorted.map { _1["step"] } == (1..sequence.size).to_a &&
+              sorted.all? { _1["seq"] == sequence }
+          end
+        end
+      end
+
       #: (Array[json] base, Array[json] head) -> Array[Diff]
       def self.compare(base, head)
         by_key = base.to_h { [[_1["area"], _1["index"], _1["step"]], _1] }
         head.group_by { [_1["area"], _1["index"]] }.filter_map do |_, steps|
+          first = nil #: Diff?
           steps.sort_by { _1["step"] }.each do |h|
-            b = by_key[[h["area"], h["index"], h["step"]]] or break nil
+            b = by_key[[h["area"], h["index"], h["step"]]] or break
+            break unless b["step"].positive? && b["seq"] == h["seq"] && b["action"] == h["action"]
+
             what = %w[outcome writes outside].find { b[_1] != h[_1] } or next
-            break Diff.new(area: h["area"], action: h["action"], what:, seq: h["seq"], step: h["step"], base: b[what], head: h[what], args: h["args"])
-          end.then { _1.is_a?(Diff) ? _1 : nil }
+            first = Diff.new(area: h["area"], action: h["action"], what:, seq: h["seq"], step: h["step"], base: b[what], head: h[what], args: h["args"])
+            break
+          end
+          first
         end
       end
 
       #: (String area, String action, String what, Array[Diff] ds, Array[String] words) -> Verdict
       def self.diff_row(area, action, what, ds, words)
         first = ds.min_by { [_1.seq.size, _1.step] } #: Diff
-        named = words.select { |w| [action, JSON.generate(first.base), JSON.generate(first.head)].any? { _1.to_s.downcase.include?(w) } }
+        named = words.select { |w| [action, JSON.generate(first.base), JSON.generate(first.head)].any? { _1.downcase.include?(w) } }
         evidence = ["shortest: #{first.seq.first(first.step).join(" -> ")} (step #{first.step}: #{action} #{first.args})",
                     "base #{what}: #{show(first.base)}", "head #{what}: #{show(first.head)}",
                     "#{ds.size} ordering(s) differ first at #{action}"]

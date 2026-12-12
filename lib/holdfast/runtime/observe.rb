@@ -38,7 +38,7 @@ module Holdfast
     # inputs a pin holds, as JSON.
     #: (untyped context, Hash[String, Holdfast::json_value] input, String target) -> Hash[String, Holdfast::json_value]?
     def observe(context, input, target)
-      parts = target.match(/\A(.+?)([#.])(\w+[?!=]?)\z/) #: MatchData
+      parts = target.match(/\A(.+?)([#.])(\w+[?!=]?)\z/) or raise ArgumentError, "expected a method target, got #{target.inspect}"
       const_name, kind, name = parts.captures #: [String, String, String]
       const = Object.const_get(const_name)
       within_savepoint do
@@ -69,7 +69,16 @@ module Holdfast
       return [] if expected == actual
 
       if expected.is_a?(Hash) && actual.is_a?(Hash)
-        (expected.keys | actual.keys).flat_map { differences(expected[_1], actual[_1], path.empty? ? _1.to_s : "#{path}.#{_1}") }
+        (expected.keys | actual.keys).flat_map do |key|
+          child = path.empty? ? key : "#{path}.#{key}"
+          if !expected.key?(key)
+            ["#{child}: base (missing), head #{short(actual[key])}"]
+          elsif !actual.key?(key)
+            ["#{child}: base #{short(expected[key])}, head (missing)"]
+          else
+            differences(expected[key], actual[key], child)
+          end
+        end
       elsif expected.is_a?(Array) && actual.is_a?(Array) && expected.size == actual.size
         expected.each_index.flat_map { differences(expected[_1], actual[_1], "#{path}[#{_1}]") }
       else

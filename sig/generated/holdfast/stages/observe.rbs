@@ -49,9 +49,17 @@ module Holdfast
       # : (Change change, Record record, intent: String?, files: Array[String]) -> Array[Verdict]
       def self.run: (Change change, Record record, intent: String?, files: Array[String]) -> Array[Verdict]
 
+      # : (Array[json] base, Array[json] head, Array[String] areas, String? intent) -> Array[Verdict]
+      def self.rows: (Array[json] base, Array[json] head, Array[String] areas, String? intent) -> Array[Verdict]
+
       # What one side observed, { lines:, log: }, or why it did not run, { error:, log: }.
       # : (Change change, Record record, Hash[String, String] env, String side, String rev, Array[String] areas, String work) -> side
       def self.observe_side: (Change change, Record record, Hash[String, String] env, String side, String rev, Array[String] areas, String work) -> side
+
+      # Each ordering should have one row for every action. A failed setup
+      # produces a single row numbered zero, even if it fails on both sides.
+      # : (Array[json] base, Array[json] head) -> bool
+      def self.complete?: (Array[json] base, Array[json] head) -> bool
 
       # : (Array[json] base, Array[json] head) -> Array[Diff]
       def self.compare: (Array[json] base, Array[json] head) -> Array[Diff]

@@ -89,6 +89,8 @@ holdfast run [--base REF] [--intent TEXT] [--target NAME]... [--only NAME]... [-
 
 On a large app it takes minutes: start it in the background, write suspicions while it runs, and read its rows before you report. It compares the working tree with the merge base of REF. Each changed method gets a row; so do the callers of a changed constant or scope, one and two calls up, ranked first. On base and head it runs the tests that name each target, the test files the change edited, your evidence tests, and pins it drafts from the method's parameters. A test counts only when its own example reached the changed lines, not when another example in its file did.
 
+For `--observe`, check both sides’ logs in `.holdfast/runs/observe/` if an ordering is incomplete. A reported difference can still be valid even when other steps are `unchecked`. A pin distinguishes a missing key from an explicit null.
+
 A row is `clean` only when, besides reaching the lines, an input drew each value the change added or removed (a member of a changed list or table constant the target reads, a literal a changed line compares with) on both sides, an input made both sides of a comparison equal where the change moved its operator across equality (`>` into `>=`, `<=` into `<`), since only such an input tells the two apart, and a test ran each branch the change added (for `return x if y`, the body itself, and for several `when` clauses on a line, each body separately). Otherwise it is `unchecked` and names the value nobody drew: write that as a suspicion and `holdfast check` it.
 
 | kind | do |

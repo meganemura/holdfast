@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pin comparisons distinguish a missing key from a null value. Observation runs with an incomplete ordering, failed setup or missing output no longer report a clean comparison.
+
 - Suspicion reports keep empty routing errors and anonymous return values readable. A NameError without a name no longer counts as evidence that a constant is missing.
 
 - A test must exercise each changed branch even when several share a line. Coverage uses the full body of an arm with several statements.
