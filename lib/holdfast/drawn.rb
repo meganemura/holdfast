@@ -38,13 +38,13 @@ module Holdfast
       def label
         if value then value.inspect
         elsif edge then "`#{edge}`"
-        else "the branch at #{File.basename(file)}:#{line}"
+        else "the branch at #{File.basename(place)}"
         end
       end
 
       # How the recorder names a run of this comparison with equal sides.
       #: () -> String
-      def place = "#{file}:#{line}"
+      def place = [file, line].compact.join(":")
     end
     COMPARE = %i[== != === include? in? eql?].freeze #: Array[Symbol]
     # Each operator and the one that differs from it only at equality.
@@ -144,7 +144,7 @@ module Holdfast
         out << Need.new(value: nil, file: t.file, line:, edge: "#{left} == #{right}",
                         why: "the change turns `#{was}` into `#{now}`, which differ only when both sides are equal")
       end
-      out.uniq { [_1.value, _1.line, _1.edge] }
+      out.uniq { [_1.value, _1.line, _1.arm, _1.edge] }
     end
 
     # Ruby reports a call at the line of its operator, which is not the
@@ -163,7 +163,7 @@ module Holdfast
         nodes(ast) { |n| n.is_a?(Prism::CallNode) && EDGES.key?(n.name) && lines.include?(operator_line(n)) }.filter_map do |n|
           n = n #: Prism::CallNode
           args = n.arguments&.arguments || []
-          [operator_line(n), n.receiver&.slice.to_s, n.name, args.first&.slice.to_s] if n.receiver && args.size == 1
+          [operator_line(n), n.receiver.slice, n.name, args.first&.slice.to_s] if n.receiver && args.size == 1
         end
       end #: ^(Prism::Node, Array[Integer]) -> Array[[Integer, String, Symbol, String]]
       old = sides.(base_ast, base_lines)
@@ -215,16 +215,16 @@ module Holdfast
     # with the first line of its body: reaching it is drawing the branch. A
     # body on the condition's own line also carries its span.
     # Each as [body line, arm or nil, the branch's first line].
-    #: (Prism::Node ast, Array[Integer] lines) -> Array[[Integer, String?, String?]]
+    #: (Prism::Node ast, Array[Integer] lines) -> Array[[Integer, String?, String]]
     def self.branches(ast, lines)
       nodes(ast) { |n| (n.is_a?(Prism::IfNode) || n.is_a?(Prism::UnlessNode) || n.is_a?(Prism::WhenNode) || n.is_a?(Prism::InNode)) && lines.include?(n.location.start_line) }.filter_map do |n|
         n = n #: Prism::IfNode | Prism::UnlessNode | Prism::WhenNode | Prism::InNode
-        body = n.statements&.body&.first or next
+        body = n.statements or next
         line = body.location.start_line
         # An arm's start alone is ambiguous: the else arm of `x if y` starts where
         # the whole expression does, so the arm is named by its start and end.
-        arm = (l = body.location; "#{l.start_line}:#{l.start_column}-#{l.end_line}:#{l.end_column}") if line == n.location.start_line && !n.is_a?(Prism::WhenNode)
-        [line, arm, n.slice.lines.first.strip[0, 60]]
+        arm = (l = body.location; "#{l.start_line}:#{l.start_column}-#{l.end_line}:#{l.end_column}") if line == n.location.start_line
+        [line, arm, n.slice.lines.first.to_s.strip.each_char.take(60).join]
       end
     end
 

@@ -58,8 +58,8 @@ module Holdfast
 
     #: () -> Result
     def result
-      # Fill drafts only for a name that method? accepts, which this matches.
-      parts = @target.name.match(/\A(.+?)([#.])(\w+[?!=]?)\z/) #: MatchData
+      parts = @target.name.match(/\A(.+?)([#.])(\w+[?!=]?)\z/)
+      return Result.new(path: nil, data: nil, holes: ["expected a method name, got #{@target.name}"], basis: []) unless parts
       const_name, kind, name = parts.captures #: [String, String, String]
       node = method_node(@target.source, name) || scope_node(@target.source)
       holes = [] #: Array[String]
@@ -78,7 +78,11 @@ module Holdfast
         return Result.new(path: nil, data: nil, holes: ["#{@target.name} takes `_1` or `it` parameters; write its inputs in .holdfast/evidence/"], basis:)
       end
       records = {} #: Hash[String, String]
-      args = Array(params&.requireds).map do |p|
+      positional = Array(params&.requireds) + Array(params&.posts)
+      if positional.any? { _1.is_a?(Prism::MultiTargetNode) }
+        return Result.new(path: nil, data: nil, holes: ["#{@target.name} takes destructured arguments; write its inputs in .holdfast/evidence/"], basis:)
+      end
+      args = positional.map do |p|
         param_value(p.name.to_s, nil, records, holes)
       end
       kwargs = {} #: Hash[String, untyped]
@@ -104,7 +108,7 @@ module Holdfast
       records.each do |param, factory|
         columns = columns_of(factory)
         reads.fetch(param, NO_READS).uniq.each do |attr, bounds|
-          col = columns[attr] || columns["#{attr.delete_suffix("?")}_at"] && "#{attr.delete_suffix("?")}_at"
+          col = "#{attr.delete_suffix("?")}_at"
           if columns[attr] == "integer" && bounds.any?
             draw = "#{param}_#{attr}"
             draws[draw] = { "one_of" => ([0] + bounds.flat_map { [_1 - 1, _1, _1 + 1] }).select { _1 >= 0 }.uniq.sort }
@@ -115,7 +119,7 @@ module Holdfast
             draws[draw] = { "booleans" => true }
             overrides[param][attr] = "(%{#{draw}} ? Time.utc(2026, 3, 1, 12) : nil)"
             basis << "#{param}.#{attr} set and unset"
-          elsif attr.end_with?("?") && col.is_a?(String) && columns[col] == "datetime"
+          elsif attr.end_with?("?") && columns[col] == "datetime"
             draw = "#{param}_#{col}"
             draws[draw] = { "booleans" => true }
             overrides[param][col] = "(%{#{draw}} ? Time.utc(2026, 3, 1, 12) : nil)"
@@ -167,8 +171,7 @@ module Holdfast
 
     #: (Result) -> void
     def write(result)
-      # Fill writes only a draft that has a path.
-      path = result.path #: String
+      path = result.path or raise Holdfast::Error, "cannot write a draft without a path: #{result.holes.join(", ")}"
       FileUtils.mkdir_p(File.dirname(path))
       File.write(path, "#{JSON.pretty_generate(result.data)}\n")
     end
@@ -220,7 +223,7 @@ def model_file(model) = "app/models/#{model.split("::").map { Holdfast.snake(_1)
 # here to draft from.
 #: (String?) -> (Prism::LambdaNode | Prism::BlockNode | nil)
 def scope_node(source)
-  call = Prism.parse(source.to_s).value.statements&.body&.first
+  call = Prism.parse(source.to_s).value.statements.body.first
   return nil unless call.is_a?(Prism::CallNode) && call.name == :scope && call.arguments
 
   call.arguments.arguments[1].then { _1.is_a?(Prism::LambdaNode) ? _1 : call.block.then { |b| b if b.is_a?(Prism::BlockNode) } }

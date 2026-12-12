@@ -117,8 +117,8 @@ module Holdfast
     # with the first line of its body: reaching it is drawing the branch. A
     # body on the condition's own line also carries its span.
     # Each as [body line, arm or nil, the branch's first line].
-    # : (Prism::Node ast, Array[Integer] lines) -> Array[[Integer, String?, String?]]
-    def self.branches: (Prism::Node ast, Array[Integer] lines) -> Array[[ Integer, String?, String? ]]
+    # : (Prism::Node ast, Array[Integer] lines) -> Array[[Integer, String?, String]]
+    def self.branches: (Prism::Node ast, Array[Integer] lines) -> Array[[ Integer, String?, String ]]
 
     # : (Prism::Node ast) { (Prism::Node) -> boolish } -> Array[Prism::Node]
     def self.nodes: (Prism::Node ast) { (Prism::Node) -> boolish } -> Array[Prism::Node]

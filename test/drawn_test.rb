@@ -2,6 +2,7 @@
 # read from the reach the recorder writes, with no database.
 require "minitest/autorun"
 require "prism"
+require "tmpdir"
 require_relative "../lib/holdfast"
 
 class DrawnTest < Minitest::Test
@@ -13,6 +14,36 @@ class DrawnTest < Minitest::Test
       end
     end
   RUBY
+
+  def test_two_case_arms_on_one_line_require_two_distinct_hits
+    Dir.mktmpdir do |root|
+      file = "app/fees.rb"
+      FileUtils.mkdir_p(File.join(root, "app"))
+      File.write(File.join(root, file), "def fee(x); 0; end\n")
+      git = ->(*args) { Holdfast::Change.git(root, "-c", "user.name=t", "-c", "user.email=t@example.test", *args) }
+      git.("init", "-q")
+      git.("add", ".")
+      git.("commit", "-qm", "base")
+      text = "def fee(x); case x; when 1 then :a; when 2 then :b; end; end"
+      File.write(File.join(root, file), "#{text}\n")
+      change = Holdfast::Change.read(root, base_ref: "HEAD", named: [])
+      target = Holdfast::Target.new(name: "Fees#fee", kind: "method", file:, line: 1, why: [], tests: [], source: text,
+                                    reader: nil, span: { "new_start" => 1, "new_end" => 1 })
+      needs = Holdfast::Drawn.needs(change, target, { file => { "head" => [1] } })
+      assert_equal 2, needs.size
+      a, b = [":a", ":b"].map { |v| "1:#{text.index(v)}-1:#{text.index(v) + v.size}" }
+      assert_equal [a, b], needs.map(&:arm).sort
+      reach = { "spec/a.rb" => { "2" => { file => [1], Holdfast::Stages::Diff::ARMS + file => [a] } } }
+      missing = Holdfast::Drawn.missing(needs, [outcome("spec/a.rb", 1)], reach)
+      assert_equal [b], missing.map(&:arm)
+    end
+  end
+
+  def test_a_compound_arm_uses_the_span_of_all_statements
+    source = "if x; a; b; end"
+    _, arm, = Holdfast::Drawn.branches(Prism.parse(source).value, [1]).first
+    assert_equal "1:6-1:10", arm
+  end
 
   def need
     line, arm, = Holdfast::Drawn.branches(Prism.parse(SOURCE).value, [3]).first

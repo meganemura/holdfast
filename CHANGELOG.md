@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A test must exercise each changed branch even when several share a line. Coverage uses the full body of an arm with several statements.
+- Pin drafts include required arguments after a rest parameter and ask for explicit inputs for destructured arguments instead of crashing.
+
 - Setup failures name the terminating signal when there is no exit code. A record without failure details no longer prints empty parentheses. Verdicts reject a blank next step.
 
 - Suspicion lists and compound expectations now keep commas and operators inside strings with escaped quotes, and recognize a closing quote after an even number of backslashes.

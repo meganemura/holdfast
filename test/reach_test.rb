@@ -22,6 +22,20 @@ class ReachTest < Minitest::Test
     Open3.capture2e(env, RbConfig.ruby, ".jitcatch/plan_test.rb", chdir: dir)
   end
 
+  def test_a_same_line_case_names_only_the_arm_that_ran
+    code = "def fee(x); case x; when 1 then :a; when 2 then :b; end; end"
+    branches = Holdfast::Drawn.branches(Prism.parse(code).value, [1])
+    first = branches.find { |_, _, text| text.start_with?("when 1") }
+    Dir.mktmpdir("holdfast-reach") do |dir|
+      FileUtils.mkdir_p(File.join(dir, "lib"))
+      File.write(File.join(dir, "lib", "fees.rb"), code)
+      out, status = run_recorded(dir, "require_relative '../lib/fees'\nfee(1)\n")
+      assert status.success?, out
+      report = JSON.parse(File.read(Dir[File.join(dir, "reach", "*.json")].first))
+      assert_equal [first.fetch(1)], report.fetch("arms").fetch("lib/fees.rb")
+    end
+  end
+
   # Ruby's own json, loaded before the bundle, made an app that pins another
   # json version fail to boot: "You have already activated json".
   def test_the_recorder_loads_no_json_before_the_app_does

@@ -53,7 +53,8 @@ module Holdfast
           origin = "inputs"
           unless File.file?(file)
             draft = Draft.for(change, rev, target)
-            if draft.path.nil?
+            path = draft.path
+            unless path
               gaps << Gap.new(target:, draft: nil, reason: draft.holes.join(", "))
               next
             end
@@ -62,7 +63,7 @@ module Holdfast
               gaps << Gap.new(target:, draft:, reason: "the draft needs #{draft.holes.join(", ")}")
               next
             end
-            file = draft.path #: String
+            file = path
             origin = "drafted"
           end
           inputs = Inputs.new(file, JSON.parse(File.read(file)), bounds)
