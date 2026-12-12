@@ -31,7 +31,7 @@ module Holdfast
     # @rbs return: Verdict
     def self.of(target:, stage:, kind:, reason:, next_step:, scope: nil, evidence: nil, repro: nil, shown: true)
       raise ArgumentError, "unknown verdict kind #{kind}" unless KINDS.include?(kind)
-      raise ArgumentError, "a verdict needs a next step" if next_step.to_s.empty?
+      raise ArgumentError, "a verdict needs a next step" unless /\S/.match?(next_step)
 
       new(target:, stage:, kind:, reason:, scope: scope.to_s.empty? ? nil : scope, evidence: Array(evidence), repro:, next_step:, shown:)
     end

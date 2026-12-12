@@ -49,7 +49,7 @@ module Holdfast
       failed = steps.find { !_1["ok"] }
       new(facts.merge("learned_at" => Time.now.utc.iso8601, "steps" => steps,
                       "status" => failed ? "setup_failed" : "ok",
-                      "failure" => failed && "#{failed["name"]}: `#{failed["command"]}` exited #{failed["exit"]}"))
+                      "failure" => failed && "#{failed["name"]}: `#{failed["command"]}` #{termination(failed["exit"], failed["signal"])}"))
     end
 
     #: (String) -> json
@@ -144,9 +144,17 @@ module Holdfast
       env = extra_env.merge("BUNDLE_GEMFILE" => File.join(root, "Gemfile"))
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       out, status = Open3.capture2e(env, "/bin/sh", "-c", command, chdir: root)
-      { "name" => name, "command" => command, "env" => extra_env, "ok" => status.success?, "exit" => status.exitstatus,
+      { "name" => name, "command" => command, "env" => extra_env, "ok" => status.exitstatus == 0, "exit" => status.exitstatus, "signal" => status.termsig,
         "seconds" => (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round(1),
         "tail" => status.success? ? nil : failure_lines(out) }.compact
+    end
+
+    #: (Integer? code, Integer? signal) -> String
+    def self.termination(code, signal)
+      return "exited #{code}" if code
+      return "terminated by signal #{signal}" if signal
+
+      "did not report an exit status"
     end
 
     # The lines of a failed setup that name its cause. Rake ends every
@@ -166,6 +174,11 @@ module Holdfast
     def ok? = data["status"] == "ok"
     #: () -> String?
     def failure = data["failure"]
+    #: () -> String
+    def setup_error
+      detail = failure
+      detail && !detail.empty? ? "project setup failed (#{detail})" : "project setup failed"
+    end
     #: () -> String
     def framework = data["framework"]
     #: () -> Array[String]

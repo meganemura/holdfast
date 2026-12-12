@@ -45,7 +45,7 @@ module Holdfast
       # loads databases and boots a test.
       suspicions = parse(files, inline)
       record = Harness.timed(timings, "record") { Record.load_or_learn(root) }
-      raise Holdfast::Error, "project setup failed (#{record.failure}); fix it, then holdfast run --learn" unless record.ok?
+      raise Holdfast::Error, "#{record.setup_error}; fix it, then holdfast run --learn" unless record.ok?
 
       change = Change.read(root, base_ref: base || record.base_branch, named: [])
       sides = change.changed? && !here ? { "base" => change.base, "head" => nil } : { "head" => nil }
@@ -462,7 +462,10 @@ module Holdfast
       if (setup = record.side_setup) && !schema_current?(root, tree, side)
         o, st = Open3.capture2e(env, "/bin/sh", "-c", setup, chdir: tree)
         log << o
-        return { "failure" => "setup on #{side}: `#{setup}` exited #{st.exitstatus}: #{Record.failure_lines(o).join(" ")}" } unless st.success?
+        unless st.success?
+          summary = "setup on #{side}: `#{setup}` #{Record.termination(st.exitstatus, st.termsig)}"
+          return { "failure" => [summary, Record.failure_lines(o).join(" ")].reject(&:empty?).join(": ") }
+        end
 
         schema_mark(root, tree, side)
       end
@@ -570,10 +573,10 @@ module Holdfast
       when "confirmed"
         failure = ex&.dig("exception", "message").to_s.strip
         evidence << "spec output: #{failure.lines.first(4).map(&:strip).join(" ")}" unless failure.empty?
-        Verdict.of(target: s.says, stage: "check", kind: "confirmed", reason: "#{prefix || ("confirmed on head only: " if head_only)}#{head["why"]}", evidence:, repro:,
+        Verdict.of(target: s.says, stage: "check", kind: "confirmed", reason: "#{prefix || (head_only ? "confirmed on head only: " : "")}#{head["why"]}", evidence:, repro:,
                    scope: spec_path, next_step: "keep #{spec_path}; it fails until the code is fixed")
       when "refuted"
-        Verdict.of(target: s.says, stage: "check", kind: "refuted", reason: "#{prefix || ("on head (base cannot run it): " if head_only)}#{describe(head).delete_prefix("refuted: ")}", evidence:, scope: spec_path,
+        Verdict.of(target: s.says, stage: "check", kind: "refuted", reason: "#{prefix || (head_only ? "on head (base cannot run it): " : "")}#{describe(head).delete_prefix("refuted: ")}", evidence:, scope: spec_path,
                    next_step: "nothing to fix for this suspicion; delete #{spec_path} or keep it as a test")
       else
         step = case head["phase"]

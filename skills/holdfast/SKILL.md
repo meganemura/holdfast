@@ -93,7 +93,7 @@ A row is `clean` only when, besides reaching the lines, an input drew each value
 |---|---|
 | `unintended_change` | Passes on base, fails on head, not marked. Fix the code, or mark it meant (below). |
 | `bug_suspect` | A hunt broke a rule or raised. Fix the code, or declare the error. |
-| `unchecked` | Do what `next` says. Never report it as safe. |
+| `unchecked` | Do what `next` says. If setup stopped on a signal, inspect the step’s `signal` in `.holdfast/record.json` and rerun setup after resolving the interruption. Never report it as safe. |
 | `intended_change` | A difference you marked as meant, or new behavior only new specs run (an added method, or an added branch the agreeing tests never took). Confirm the head value is what the intent wants. |
 | `clean` | Covers only the evidence it lists. A drafted pin that still has holes never ran; the row names it (`drafted pin not filled`), and `next` says what to fill. A drafted pin whose inputs built no record (`returns: []` in `.holdfast/runs/<slug>/observed.json`) checked nothing: write the case as a suspicion. |
 

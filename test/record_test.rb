@@ -12,7 +12,56 @@ class RecordTest < Minitest::Test
     File.write(File.join(dir, path), text)
   end
 
+  def test_a_setup_terminated_by_a_signal_has_no_exit_code
+    Dir.mktmpdir do |root|
+      step = Holdfast::Record.run_step(root, "probe", "kill -TERM $$", {})
+      assert_equal false, step.fetch("ok")
+      assert_equal Signal.list.fetch("TERM"), step.fetch("signal")
+      refute step.key?("exit")
+      record = Holdfast::Record.new("side_setup" => "kill -TERM $$")
+      place = Holdfast::Check::Place.new("probe", "probe")
+      report = Holdfast::Check.run_side(root, record, "head", nil, [], place)
+      assert_equal "setup on head: `kill -TERM $$` terminated by signal #{Signal.list.fetch("TERM")}", report.fetch("failure")
+    end
+  end
+
+  def test_a_failed_setup_quotes_its_exit_code_and_output
+    Dir.mktmpdir do |root|
+      step = Holdfast::Record.run_step(root, "probe", "exit 7", {})
+      assert_equal 7, step.fetch("exit")
+      refute step.key?("signal")
+      record = Holdfast::Record.new("side_setup" => "echo failed; exit 7")
+      place = Holdfast::Check::Place.new("probe", "probe")
+      report = Holdfast::Check.run_side(root, record, "head", nil, [], place)
+      assert_equal "setup on head: `echo failed; exit 7` exited 7: failed", report.fetch("failure")
+    end
+  end
+
+  def test_missing_setup_details_do_not_leave_empty_parentheses
+    Dir.mktmpdir do |root|
+      write(root, ".holdfast/record.json", '{"status":"setup_failed","base_branch":"HEAD"}')
+      commit(root)
+      result = Holdfast::Harness.run(root, base: nil, named: [])
+      assert_match(/project setup failed; see/, result.verdicts.first.reason)
+      error = assert_raises(Holdfast::Error) do
+        Holdfast::Check.run(root, files: [], inline: ["{do: x, expect: no error}"])
+      end
+      assert_match(/project setup failed; fix/, error.message)
+    end
+  end
+
+  def test_invalid_pin_inputs_name_the_file
+    Dir.mktmpdir do |root|
+      path = Holdfast::Inputs.path(root, "A#x")
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, "{")
+      error = assert_raises(Holdfast::Error) { Holdfast::Inputs.read(root, "A#x") }
+      assert_includes error.message, "#{path} is not JSON"
+    end
+  end
+
   def commit(dir)
+
     git = ->(*args) { system("git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args, chdir: dir, out: File::NULL, err: File::NULL) }
     git.("init", "-q")
     git.("add", ".")

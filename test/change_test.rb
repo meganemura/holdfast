@@ -5,6 +5,20 @@ require "open3"
 require_relative "../lib/holdfast"
 
 class ChangeTest < Minitest::Test
+  def test_short_labels_never_pad_a_revision
+    change = Holdfast::Change.new(".", "base", "head", "main", "change", [])
+    assert_equal "abc", change.short("abc")
+    assert_equal "1234567", change.short("123456789")
+  end
+
+  def test_a_blank_next_step_is_not_actionable
+    ["", " \t\n"].each do |blank|
+      assert_raises(ArgumentError) do
+        Holdfast::Verdict.of(target: "X", stage: "record", kind: "unchecked", reason: "failed", next_step: blank)
+      end
+    end
+  end
+
   def test_an_agreeing_test_has_no_next_step
     result = Holdfast::Stages::Diff.classify({ "classification" => "no_signal" }, false)
     assert_equal ["clean", "agrees", nil], result

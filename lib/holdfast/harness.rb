@@ -33,7 +33,7 @@ module Holdfast
       unless record.ok?
         return Result.new(change:, notes: [], seconds: timings, verdicts: [
           Verdict.of(target: "(all)", stage: "record", kind: "unchecked",
-                     reason: "project setup failed (#{record.failure}); see .holdfast/record.json steps",
+                     reason: "#{record.setup_error}; see .holdfast/record.json steps",
                      next_step: "fix the environment the failed step names, then holdfast run --learn")
         ])
       end

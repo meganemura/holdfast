@@ -82,7 +82,7 @@ module Holdfast
     #: () -> bool
     def changed? = mode == "change"
     #: (String) -> String
-    def short(sha) = sha[0, 7] #: String
+    def short(sha) = sha.each_char.take(7).join
 
     # A dirty tree's snapshot is a commit no `git log` shows; the reader
     # gets the commit it sits on instead.

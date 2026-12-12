@@ -27,10 +27,12 @@ module Holdfast
       file = path(root, target)
       return nil unless File.file?(file)
 
-      data = JSON.parse(File.read(file))
+      data = begin
+        JSON.parse(File.read(file))
+      rescue JSON::ParserError => e
+        raise Holdfast::Error, "#{file} is not JSON: #{e.message.lines.first.strip}"
+      end
       new(file, data, boundaries)
-    rescue JSON::ParserError => e
-      raise Holdfast::Error, "#{file} is not JSON: #{e.message.lines.first.strip}"
     end
 
     attr_reader :file #: String
