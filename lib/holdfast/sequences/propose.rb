@@ -942,6 +942,54 @@ module Propose
   # a known one, and the sign-in sends it.
   DESK_PASSWORD = "sequences-password" #: String
 
+  # A lookup and its scopes can span several lines. Only their actual
+  # arguments seed the record, not comments or another call on the line.
+  #: (String text) -> [model?, Hash[String, String | Integer], Hash[Symbol, String]]
+  def session_lookup(text)
+    literal = {} #: Hash[String, String | Integer]
+    by_param = {} #: Hash[Symbol, String]
+    model = nil #: model?
+    Prism.parse(text).value.breadth_first_search do |call|
+      next false unless call.is_a?(Prism::CallNode) && %i[find_by find_by!].include?(call.name)
+
+      chain = [call] #: Array[Prism::CallNode]
+      root = call.receiver
+      while root.is_a?(Prism::CallNode)
+        chain << root
+        root = root.receiver
+      end
+      next false unless root.is_a?(Prism::ConstantReadNode)
+
+      candidate = root.name.to_s.safe_constantize
+      next false unless candidate.is_a?(Class) && candidate < ActiveRecord::Base
+
+      model = candidate
+      chain.reverse_each do |scope|
+        next unless scope == call || scope.name == :where
+
+        scope.arguments&.arguments&.each do |arg|
+          next unless arg.is_a?(Prism::KeywordHashNode) || arg.is_a?(Prism::HashNode)
+
+          arg.elements.each do |pair|
+            next unless pair.is_a?(Prism::AssocNode) && pair.key.is_a?(Prism::SymbolNode)
+
+            col = pair.key.unescaped
+            value = pair.value
+            case value
+            when Prism::StringNode then literal[col] = value.unescaped
+            when Prism::IntegerNode then literal[col] = value.value
+            when Prism::CallNode
+              key = value.slice[/\Aparams(?:\[:|\.(?:require|fetch)\(:)(\w+)/, 1]
+              by_param[key.to_sym] = col if key
+            end
+          end
+        end
+      end
+      true
+    end
+    [model, literal, by_param]
+  end
+
   #: () -> sign_in?
   def session_sign_in
     return @session_sign_in if defined?(@session_sign_in)
@@ -956,35 +1004,30 @@ module Propose
       # The action writes the key itself, or through a helper (`sign_in(staff)`).
       text = reads_through(controller, action)
       key = text[/session\[:(\w+)\]\s*=[^=]/, 1] or next
-      # A scope may stand between the model and the lookup (`StaffMember.active.find_by`).
-      line = text.lines.find { it.match?(/[A-Z]\w*(?:\.\w+(?:\([^)]*\))?)*?\.find_by!?\(/) }
-      named = line && line[/([A-Z]\w*)(?:\.\w+(?:\([^)]*\))?)*?\.find_by/, 1]
-      model = named&.safe_constantize
-      literal = line ? line.scan(/(\w+):\s*("[^"]*"|\d+)/).to_h : Hash.new #: Hash[String, String]
-      # A param a lookup column reads (`email: params[:email]`) gets a known
-      # value the setup gives the record too.
-      by_param = line ? line.scan(/(\w+):\s*params(?:\[:|\.(?:require|fetch)\(:)(\w+)/).to_h { |col, k| [k.to_sym, col] } : Hash.new #: Hash[Symbol, String]
+      model, literal, by_param = session_lookup(text)
       # The secret is checked by `authenticate(params[:password])` or by a
       # predicate of the record's own (`staff.pin_matches?(params[:pin])`);
       # the setup gives the record that secret through its writer.
       password = text[/authenticate\(params(?:\[:|\.(?:require|fetch)\(:)(\w+)/, 1]&.to_sym
       secret = password ? :password : (password = text[/\.\w+\?\(params(?:\[:|\.(?:require|fetch)\(:)(\w+)/, 1]&.to_sym)
-      password = nil unless model&.method_defined?(:"#{secret}=")
+      password = nil unless secret && model&.method_defined?(:"#{secret}=")
       known = by_param.to_h { |k, col| [k, col.include?("email") ? "desk@sequences.test" : "sequences-#{col.tr("_", "-")}"] }
       auth = controller_auth(controller)
-      found = model ? model.where(literal.transform_values { it.delete('"') }) : nil #: ActiveRecord::Relation?
-      keys = controller_params(controller, action).keys | known.keys | [password].compact
+      found = model&.where(literal)
+      reads = controller_params(controller, action)
+      keys = reads.keys | known.keys | [password].compact
       body = keys.map do |k|
-        kind, attribute = controller_params(controller, action)[k]
+        kind, attribute = reads[k]
         if auth[:params][k] then "#{k}: ENV[#{auth[:params][k].inspect}]"
         elsif known[k] then "#{k}: #{known[k].inspect}"
         elsif k == password then "#{k}: #{DESK_PASSWORD.inspect}"
-        elsif kind.is_a?(Class) then "#{k}: #{kind.name}.where(#{literal.map { "#{_1}: #{_2}" }.join(", ")}).order(:id).first&.#{attribute}.to_s"
+        elsif kind.is_a?(Class) && attribute.is_a?(Symbol) then "#{k}: #{kind.name}.where(#{literal.map { "#{_1}: #{_2.inspect}" }.join(", ")}).order(:id).first&.#{attribute}.to_s"
         else "#{k}: \"\""
         end
       end
       factory = model && factories.find { it.build_class == model && it.name.to_s == model.model_name.singular }
-      attrs = literal.map { "#{_1}: #{_2}" } + by_param.map { |k, col| "#{col}: #{known[k].inspect}" } + (password ? ["#{secret}: #{DESK_PASSWORD.inspect}"] : [])
+      attrs = literal.map { "#{_1}: #{_2.inspect}" } + by_param.map { |k, col| "#{col}: #{known[k].inspect}" }
+      attrs << "#{secret}: #{DESK_PASSWORD.inspect}" if password && secret
       setup = factory && attrs.any? ? "create(:#{factory.name}, #{[*role_traits(factory), *attrs].join(", ")})" : nil
       { key:, action:, controller: route.defaults[:controller], path: route.path.spec.to_s.sub("(.:format)", ""), body:, setup:, found: found&.to_sql }
     end.first
@@ -1061,7 +1104,10 @@ module Propose
     made = {} #: Hash[Symbol, Integer]
     lines = [] #: Array[String]
     needed = Set.new #: Set[Symbol]
-    deps = ->(f) { Array(seedable(f)) | named_parents(f) }
+    # attributes_for can advance a factory sequence. Use the same parents
+    # for dependency ordering and for the records the draft actually makes.
+    parents = {} #: Hash[Symbol, Array[Symbol]]
+    deps = ->(f) { Array(seedable(f)) | (parents[f.name] ||= named_parents(f)) }
     grow = ->(f) { needed.add?(f.name) && deps.(f).each { |a| factories.find { it.name == a }&.then { grow.(it) } } }
     factories.select { seedable(it) && wanted.include?(it.build_class.table_name) }.each { grow.(it) }
     pending = factories.select { seedable(it) && needed.include?(it.name) }
@@ -1072,13 +1118,14 @@ module Propose
       ready.each do |factory|
         pending.delete(factory)
         model = factory.build_class
-        assocs = seedable(factory) #: Array[Symbol]
+        assocs = seedable(factory) or next
+        named = parents.fetch(factory.name) - assocs
         next if assocs.any? && inserted.include?(model.table_name)
 
         var = factory.name.to_s.pluralize
         limits = capacity_args(model, factory) + distinct_times(model)
         sizes = assocs.map { made[it] }
-        if assocs.empty? && limits.empty?
+        if assocs.empty? && limits.empty? && named.empty?
           traits = factory.definition.defined_traits.map(&:name)
           # Each trait in turn (a host, then a manager), so an action only
           # one kind of record may take is reached.
@@ -1099,27 +1146,26 @@ module Propose
           once = assocs.select { held.include?(model.reflect_on_association(it)&.foreign_key.to_s) }
           # A parent that `has_one` of these takes one only if it has none
           # yet: a trait (an insured patient) may have made it one already.
-          single = assocs.select do |a|
-            parent = model.reflect_on_association(a)&.klass rescue nil
-            parent&.reflect_on_all_associations(:has_one)&.any? { !it.through_reflection? && !it.options[:as] && (it.klass rescue nil) == model }
-          end
-          single.each do |a|
-            reflection = model.reflect_on_association(a) #: ActiveRecord::Reflection::AssociationReflection
+          single = assocs.filter_map do |a|
+            reflection = model.reflect_on_association(a) or next
+            parent = reflection.klass rescue nil
+            next unless parent&.reflect_on_all_associations(:has_one)&.any? { !it.through_reflection? && !it.options[:as] && (it.klass rescue nil) == model }
+
             fk = reflection.foreign_key
             lines << "free_#{a.to_s.pluralize} = #{a.to_s.pluralize}.reject { #{model.name}.exists?(#{fk}: it.id) }"
+            a
           end
           once |= single
           list = ->(a) { single.include?(a) ? "free_#{a.to_s.pluralize}" : a.to_s.pluralize }
-          once.each do |a|
-            at = assocs.index(a) #: Integer
-            picks[at] = "#{a}: #{list.(a)}[i]"
+          assocs.each_with_index do |a, at|
+            picks[at] = "#{a}: #{list.(a)}[i]" if once.include?(a)
           end
           # A payment of kind "invoice" belongs to an invoice, and to that
           # invoice's patient: a world where it has neither is one the app
           # never makes.
-          named_parents(factory).each do |n|
+          named.each do |n|
+            reflection = model.reflect_on_association(n) or next
             pick = "#{n.to_s.pluralize}[i % #{n.to_s.pluralize}.size]"
-            reflection = model.reflect_on_association(n) #: ActiveRecord::Reflection::AssociationReflection
             parent = reflection.klass
             assocs.each_with_index { |a, j| picks[j] = "#{a}: #{pick}.#{a}" if parent.reflect_on_association(a)&.macro == :belongs_to }
             picks << "#{n}: #{pick}"
@@ -1131,7 +1177,7 @@ module Propose
           lines.concat(settle_lines(var, model, made.keys.map { it.to_s.pluralize }))
         end
         # The largest each can be: a child pairs with every parent up to it.
-        largest = assocs.empty? ? root_sizes(factory).max : sizes.inject(1) { |a, b| a * b }.clamp(2, 6) #: Integer
+        largest = assocs.empty? ? root_sizes(factory).last : sizes.inject(1) { |a, b| a * b }.clamp(2, 6)
         made[factory.name] = largest
       end
     end

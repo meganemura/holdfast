@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Session drafts follow multiline record lookups and their `where` conditions. Setup also links a factory to an optional parent named by its kind when it has no other associations.
 - Nested route drafts use the concrete parent's foreign key even if a polymorphic association comes first. API routes without static path components use the root resource.
 
 - A reader reached only by a new spec or an unchecked example no longer counts as compared. The sequence runner rejects nonpositive worker, case and timeout counts before preparing databases. A failed probe with no output reports its process status.

@@ -69,6 +69,86 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  def test_desk_session_matches_the_scoped_multiline_lookup
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      File.write("#{app}/config/routes.rb", <<~'CODE')
+        Rails.application.routes.draw do
+          get "/login", to: "desk#new"
+          post "/login", to: "desk#create"
+        end
+      CODE
+      File.write("#{app}/app/controllers/desk_controller.rb", <<~'CODE')
+        class DeskController < ActionController::Base
+          def new
+            render plain: form_authenticity_token
+          end
+
+          def create
+            staff = Appointment.where(status: 'tentative').find_by!(
+              # patient_token: params[:unused]
+              patient_token: params.fetch(:token)
+            )
+            session[:staff] = staff.id if staff
+            render json: { id: session[:staff] }
+          end
+        end
+      CODE
+      script = <<~'CODE'
+        require "holdfast/sequences/propose"
+        sign_in = Propose.session_sign_in
+        include FactoryBot::Syntax::Methods
+        fixture = eval(sign_in.fetch(:setup))
+        params = eval("{" + sign_in.fetch(:body).join(", ") + "}")
+        client = ActionDispatch::Integration::Session.new(Rails.application)
+        client.get(sign_in.fetch(:path))
+        params[:authenticity_token] = client.response.body
+        client.post(sign_in.fetch(:path), params: params)
+        raise client.response.status.to_s unless client.response.status == 200
+        raise "wrong fixture" unless JSON.parse(client.response.body).fetch("id") == fixture.id
+        puts JSON.generate([fixture.status, params[:token], fixture.patient_token])
+      CODE
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      status, sent, stored = JSON.parse(out.lines.last)
+      assert_equal "tentative", status
+      refute_empty sent
+      assert_equal stored, sent
+    end
+  end
+
+  def test_setup_connects_a_factory_whose_only_parent_is_named_by_its_kind
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~'CODE'
+        require "holdfast/sequences/propose"
+        ActiveRecord::Base.connection.create_table(:events) do |t|
+          t.string :kind
+          t.references :appointment
+        end
+        class Event < ApplicationRecord
+          belongs_to :appointment, optional: true
+        end
+        FactoryBot.define do
+          factory :event do
+            kind { "appointment" }
+          end
+        end
+        include FactoryBot::Syntax::Methods
+        def world_size(name, range) = range.last
+        eval(Propose.setup_lines([], ["events"]).join("\n"))
+        puts JSON.generate([Appointment.order(:id).ids, Event.order(:id).pluck(:appointment_id)])
+      CODE
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      appointments, parents = JSON.parse(out.lines.last)
+      assert_equal 3, appointments.size
+      assert_equal appointments, parents
+    end
+  end
+
   def test_a_nested_route_uses_the_concrete_parent_after_a_polymorphic_association
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir, sequences: true)

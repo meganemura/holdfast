@@ -369,6 +369,11 @@ module Propose
   # a known one, and the sign-in sends it.
   DESK_PASSWORD: String
 
+  # A lookup and its scopes can span several lines. Only their actual
+  # arguments seed the record, not comments or another call on the line.
+  # : (String text) -> [model?, Hash[String, String | Integer], Hash[Symbol, String]]
+  def self?.session_lookup: (String text) -> [ model?, Hash[String, String | Integer], Hash[Symbol, String] ]
+
   # : () -> sign_in?
   def self?.session_sign_in: () -> sign_in?
 
