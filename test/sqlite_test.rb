@@ -69,6 +69,27 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  def test_a_nested_route_uses_the_concrete_parent_after_a_polymorphic_association
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~'RUBY'
+        require "holdfast/sequences/propose"
+        class Patient < ApplicationRecord; end
+        class Visit < ApplicationRecord
+          belongs_to :subject, polymorphic: true
+          belongs_to :patient, foreign_key: :registered_patient_id
+        end
+        params = {}
+        path = Propose.path_params("/patients/:patient_id/visits/:id", params)
+        puts JSON.generate([path, params])
+      RUBY
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      assert_equal ['/patients/#{visit.registered_patient_id}/visits/#{visit.id}', { "visit" => "visits" }], JSON.parse(out.lines.last)
+    end
+  end
+
   def test_a_change_with_no_targets_writes_no_json_lines
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir)

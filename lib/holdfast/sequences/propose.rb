@@ -288,13 +288,12 @@ module Propose
   #: (String path, draws params, ?lookups: Hash[Symbol, Array[lookup]]) -> String
   def path_params(path, params, lookups: {})
     resource = path.split("/").reject { it.empty? || it.start_with?(":") }
-    segments = path.scan(/:(\w+)/).flatten.map do |key|
+    segments = path.scan(/:(\w+)/).flatten.to_h do |key|
       key = key.to_sym
       [key, key == :id ? model_for(resource.reverse.find { model_for(it) }) : model_for(key)]
     end
-    path.gsub(/:(\w+)/) do
-      word = $1 #: String
-      key = word.to_sym
+    path.gsub(/:\w+/) do |token|
+      key = token.delete_prefix(":").to_sym
       if (choices = lookups[key])
         # One file finds `:id` as a patient under /patients and as an
         # appointment under /appointments: the segment before the param says which.
@@ -304,14 +303,19 @@ module Propose
         params[var.to_sym] = found[2] || pool_name(found[0])
         next "\#{#{var}.#{found[1]}}"
       end
-      segment = segments.assoc(key) #: [Symbol, model?]
-      model = segment[1]
-      child = segments.map(&:last).compact.find do |m|
-        m != model && model && m.reflect_on_all_associations(:belongs_to).any? { !it.polymorphic? && it.klass == model }
+      model = segments.fetch(key)
+      parent = nil #: String?
+      segments.each_value do |child|
+        next unless model && child && child != model
+
+        relation = child.reflect_on_all_associations(:belongs_to).find { !it.polymorphic? && it.klass == model }
+        next unless relation
+
+        parent = "\#{#{child.model_name.singular}.#{relation.foreign_key}}"
+        break
       end
-      if child
-        fk = child.reflect_on_all_associations(:belongs_to).find { it.klass == model }.foreign_key
-        "\#{#{child.model_name.singular}.#{fk}}"
+      if parent
+        parent
       elsif model
         var = model.model_name.singular
         params[var.to_sym] = pool_name(model)
@@ -408,7 +412,8 @@ module Propose
   #: (String owner, String assoc, model model) -> Symbol?
   def owned_pool(owner, assoc, model)
     caller = model_for(owner.delete_prefix("current_")) or return
-    made = api_own_records.find { |_, line, _| line.start_with?("create(:#{factories.find { it.build_class == caller }&.name},") } or return
+    factory = factories.find { it.build_class == caller } or return
+    made = api_own_records.find { |_, line, _| line.start_with?("create(:#{factory.name},") } or return
     finder = "#{caller}.find_by(#{made[1][/(\w+: "#{made[2]}")\)\z/, 1]})"
     name = :"#{pool_name(model)}_of_caller"
     owned_pools[name] = "#{finder}.#{assoc}"
@@ -685,7 +690,7 @@ module Propose
       rest = path.sub(%r{\A/api/v\d+/}, "")
       name = :"api_#{route.request_method.downcase}_#{rest.gsub(/[^a-z]+/, "_").delete_suffix("_")}"
       call = %(http.#{route.request_method.downcase} "#{url}"#{", params: { #{body.join(", ")} }" unless body.empty?}, headers: auth_for(#{"caller" if api_caller_model}))
-      words = rest.split("/").reject { it.start_with?(":") }.slice_after { model_for(it.singularize) }.first #: Array[String]
+      words = rest.split("/").reject { it.start_with?(":") }.slice_after { model_for(it.singularize) }.first || ["root"]
       Draft.new(name:, params:, body: block_for(params, call), kind: :api, resource: "api_#{words.join("_")}",
                 file: route.app.source&.source_location&.first)
     end
@@ -867,7 +872,7 @@ module Propose
     @controller_auth ||= Hash.new
     @controller_auth[controller] ||= begin
       files = controller.ancestors.grep(Class).filter_map { Object.const_source_location(it.name)&.first if it.name }
-                        .select { it.to_s.start_with?(Rails.root.join("app/controllers").to_s) }.uniq
+                        .select { it.start_with?(Rails.root.join("app/controllers").to_s) }.uniq
       text = files.map { File.read(it) }.join("\n")
       secret = ->(src) { (env = src[ENV_READ, 1]) ? (controller_envs << env; "ENV[#{env.inspect}]") : src[/["'][^"']*["']/] }
       out = { params: {}, headers: {} } #: { params: Hash[Symbol, String], headers: Hash[String, String] }

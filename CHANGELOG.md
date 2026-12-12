@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Nested route drafts use the concrete parent's foreign key even if a polymorphic association comes first. API routes without static path components use the root resource.
+
 - A reader reached only by a new spec or an unchecked example no longer counts as compared. The sequence runner rejects nonpositive worker, case and timeout counts before preparing databases. A failed probe with no output reports its process status.
 
 - Pin comparisons distinguish a missing key from a null value. Observation runs with an incomplete ordering, failed setup or missing output no longer report a clean comparison.
