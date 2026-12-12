@@ -69,6 +69,71 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  def test_an_empty_probe_leaves_the_fixture_alone
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~'CODE'
+        require "holdfast/sequences/propose"
+        FactoryBot.create(:appointment, patient_token: "before")
+        stats = Propose.probe([])
+        unscoped = Propose::Draft.new(:create, {}, "{}", :route, nil, nil)
+        raise "unexpected door" if Propose.door_key(unscoped)
+        definition = Sequences::Definition.new("manual", shared: false)
+        definition.action(:pending, record: :TODO) { raise "must not run" }
+        skipped = Sequences.probe(definition, walks: 1, steps: 1)
+        puts JSON.generate([stats, skipped[:pending][:runs], Appointment.pluck(:patient_token)])
+      CODE
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      assert_equal [{}, 0, ["before"]], JSON.parse(out.lines.last)
+    end
+  end
+
+  def test_new_bounds_run_inside_the_shared_rules_even_with_a_trailing_helper
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~'CODE'
+        require "holdfast/sequences/propose"
+        %i[slots_left max_visits visits_count percent_complete].each do |column|
+          Appointment.connection.add_column(:appointments, column, :integer)
+        end
+        Appointment.reset_column_information
+        path = Rails.root.join("invariants.rb")
+        ["module AppointmentNotes; end", "Sequences.everywhere do"].each do |source|
+          path.write(source)
+          raise "changed unrelated or incomplete code" unless Propose.add_drafted(path).empty? && path.read == source
+        end
+        path.write(<<~RULES)
+          # Café hours
+          Sequences.everywhere do
+            invariant(:appointments_percent_complete_within_0_100) { "custom" }
+          end
+
+          module AppointmentNotes
+            def self.title = "Schedule"
+          end
+        RULES
+        added = Propose.add_drafted(path)
+        again = Propose.add_drafted(path)
+        load path
+        rules = Sequences::Definition.new("calendar").invariants
+        FactoryBot.create(:appointment, slots_left: -1, max_visits: 2, visits_count: 3)
+        puts JSON.generate([added, again, rules.transform_values(&:call), AppointmentNotes.title])
+      CODE
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      added, again, rules, title = JSON.parse(out.lines.last)
+      assert_equal %w[appointments_slots_left_not_negative appointments_visits_count_within_max_visits], added.sort
+      assert_empty again
+      assert_equal "custom", rules.fetch("appointments_percent_complete_within_0_100")
+      assert_includes rules.fetch("appointments_slots_left_not_negative"), "slots_left is never below zero"
+      assert_includes rules.fetch("appointments_visits_count_within_max_visits"), "visits_count never passes max_visits"
+      assert_equal "Schedule", title
+    end
+  end
+
   def test_desk_session_matches_the_scoped_multiline_lookup
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir, sequences: true)

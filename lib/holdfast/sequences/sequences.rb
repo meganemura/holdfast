@@ -1462,14 +1462,18 @@ end
   # groups actions into areas by it.
   #: (Definition definition, ?walks: Integer, ?steps: Integer, ?seed: Integer) -> Hash[Symbol, action_stats]
   def self.probe(definition, walks: 60, steps: 20, seed: 1)
-    Rails.application.eager_load!
-    refuse_network!
-    quiet_errors
-    random = Random.new(seed)
     stats = Hash.new do |h, k|
       none = { writes: Hash.new(0), reads: Hash.new(0), outcomes: Hash.new(0), errors: Hash.new(0), refusals: Array.new, runs: 0 } #: action_stats
       h[k] = none
     end #: Hash[Symbol, action_stats]
+    # All drafted actions can be skipped when a parameter needs a manual
+    # draw. There is then no step to probe and no reason to reset tables.
+    return stats if definition.actions.empty?
+
+    Rails.application.eager_load!
+    refuse_network!
+    quiet_errors
+    random = Random.new(seed)
     sub = ActiveSupport::Notifications.subscribe("sql.active_record") do |*event|
       payload = event.last
       name = Thread.current[:sequences_action] or next
@@ -1525,9 +1529,11 @@ end
     actions.each { stats[it.name] }
     stats
   ensure
-    ActiveSupport::Notifications.unsubscribe(sub) if sub
-    @tallies = nil
-    reset_database
+    if sub
+      ActiveSupport::Notifications.unsubscribe(sub)
+      @tallies = nil
+      reset_database
+    end
   end
 
   #: () -> String

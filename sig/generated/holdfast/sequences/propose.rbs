@@ -571,8 +571,8 @@ module Propose
   # : () -> String
   def self?.invariants_file: () -> String
 
-  # An invariants.rb that exists keeps the agent's rules; a drafted rule it
-  # does not name yet goes in before its last `end`.
+  # A helper may follow the shared rules. Only insert into an actual
+  # Sequences.everywhere block, and leave incomplete files alone.
   # : (Pathname path) -> Array[String]
   def self?.add_drafted: (Pathname path) -> Array[String]
 

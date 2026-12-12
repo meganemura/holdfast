@@ -1278,9 +1278,12 @@ module Propose
 
   #: (Array[Draft] selected) -> Hash[Symbol, Sequences::action_stats]
   def probe(selected)
+    return {} if selected.empty?
+
     source = definition_source("probe", selected, {}, refusals: [], failures: [], setup: setup_lines([], models.map(&:table_name)))
     definition = Sequences::Definition.new("probe", shared: false)
-    inside = source.lines[1..-2] #: Array[String]
+    inside = source.lines.drop(1)
+    inside.pop
     definition.instance_eval(inside.join)
     Sequences.probe(definition)
   end
@@ -1337,7 +1340,11 @@ module Propose
     written = ->(d) { stats[d.name][:writes].keys.map { it.split.last }.uniq } #: ^(Draft) -> Array[String]
     inserts = ->(d, t) { stats[d.name][:writes]["insert #{t}"] } #: ^(Draft, String) -> Integer
     touches = ->(d) { written.(d).then { it.empty? || d.kind == :job ? it | static_tables(d.file).keys : it } } #: ^(Draft) -> Array[String]
-    seeds = drafts.select(&:resource).group_by { primary(it.resource) || "~#{it.resource}" }
+    seeds = {} #: Hash[String, Array[Draft]]
+    drafts.each do |draft|
+      resource = draft.resource or next
+      (seeds[primary(resource) || "~#{resource}"] ||= []) << draft
+    end
     areas = seeds.reject { |k, _| k.start_with?("~") }.map { |table, ds| [table, ds.dup] }.to_h
     seeds.select { |k, _| k.start_with?("~") }.each do |key, ds|
       counts = ds.flat_map(&written).tally
@@ -1355,7 +1362,7 @@ module Propose
       needed.filter_map do |pool|
         next if selected.any? { inserts.(it, pool).positive? }
 
-        best = drafts.max_by { inserts.(it, pool) } #: Draft
+        best = drafts.max_by { inserts.(it, pool) } or next
         best if inserts.(best, pool).positive?
       end.uniq
     end
@@ -1419,7 +1426,8 @@ end
   #: (Draft d) -> Symbol?
   def door_key(d)
     if d.kind == :route
-      action = d.name.to_s.delete_prefix("#{d.resource}_")
+      resource = d.resource or return
+      action = d.name.to_s.delete_prefix("#{resource}_")
       { "create" => :create, "destroy" => :destroy }.fetch(action, action.to_sym)
     else
       verb, last = d.name.to_s[/\Aapi_(\w+?)_/, 1], d.body[%r{"/api/v\d+/[^"]*?([a-z_]+)"}, 1]
@@ -1501,7 +1509,7 @@ end
       fs = armed.select { reached.(d).include?(it.service) }.map(&:name)
       spec << "failures: %i[#{fs.join(" ")}]" unless fs.empty?
       spec << "pause_at: :batch_load" if d.kind == :job
-      fresh = d.body.to_s.scan(/(\w+): FactoryBot\.attributes_for/).flatten.uniq
+      fresh = d.body.scan(/(\w+): FactoryBot\.attributes_for/).flatten.uniq
       spec << "fresh: %i[#{fresh.join(" ")}]" if fresh.any?
       out << "  action(#{[":#{d.name}", *spec].join(", ")}) #{d.body}\n"
     end
@@ -1609,12 +1617,13 @@ end
   #: (String child_var, model child_model, Array[String] made_vars) -> Array[String]
   def settle_lines(child_var, child_model, made_vars)
     money_rules.filter_map do |r|
-      next unless r.child == child_model && r.kind.empty? && r.owner
+      next unless r.child == child_model && r.kind.empty?
 
-      parent_var = r.owner.to_s.pluralize
+      owner = r.owner or next
+      parent_var = owner.to_s.pluralize
       next unless made_vars.include?(parent_var)
 
-      "#{child_var}.select { #{r.captured.inspect}.include?(it.status) }.group_by(&:#{r.owner}).each { |record, taken| record.update_columns(status: #{r.settled.first.inspect}, #{r.amount}: taken.sum(&:#{r.paid})) } # keeps #{r.name}"
+      "#{child_var}.select { #{r.captured.inspect}.include?(it.status) }.group_by(&:#{owner}).each { |record, taken| record.update_columns(status: #{r.settled.first.inspect}, #{r.amount}: taken.sum(&:#{r.paid})) } # keeps #{r.name}"
     end
   end
 
@@ -1699,16 +1708,17 @@ end
     models.flat_map do |model|
       cols = model.columns.select { %i[integer decimal float].include?(it.type) }.map(&:name)
       plural = model.model_name.plural
-      rules = cols.grep(/(\A|_)(left|remaining)\z/).map do |col|
-        ["#{plural}_#{col}_not_negative", "#{col} is never below zero", "#{model.name}.where(\"#{col} < 0\")"]
+      rules = [] #: Array[[String, String, String]]
+      cols.grep(/(\A|_)(left|remaining)\z/).each do |col|
+        rules << ["#{plural}_#{col}_not_negative", "#{col} is never below zero", "#{model.name}.where(\"#{col} < 0\")"]
       end
-      rules += cols.grep(/\Amax_(\w+)\z/).filter_map do |max|
+      cols.grep(/\Amax_(\w+)\z/).each do |max|
         stem = max.delete_prefix("max_")
         count = cols.find { it == "#{stem}_count" } or next
-        ["#{plural}_#{count}_within_#{max}", "#{count} never passes #{max}", "#{model.name}.where(\"#{max} IS NOT NULL AND #{count} > #{max}\")"]
+        rules << ["#{plural}_#{count}_within_#{max}", "#{count} never passes #{max}", "#{model.name}.where(\"#{max} IS NOT NULL AND #{count} > #{max}\")"]
       end
-      rules += cols.grep(/percent/).map do |col|
-        ["#{plural}_#{col}_within_0_100", "#{col} stays within 0..100", "#{model.name}.where(\"#{col} < 0 OR #{col} > 100\")"]
+      cols.grep(/percent/).each do |col|
+        rules << ["#{plural}_#{col}_within_0_100", "#{col} stays within 0..100", "#{model.name}.where(\"#{col} < 0 OR #{col} > 100\")"]
       end
       rules.map do |name, says, query|
         <<~RUBY.chomp
@@ -1746,18 +1756,24 @@ end
     RUBY
   end
 
-  # An invariants.rb that exists keeps the agent's rules; a drafted rule it
-  # does not name yet goes in before its last `end`.
+  # A helper may follow the shared rules. Only insert into an actual
+  # Sequences.everywhere block, and leave incomplete files alone.
   #: (Pathname path) -> Array[String]
   def add_drafted(path)
     text = File.read(path)
     missing = drafted_invariants.reject { text.include?(it[/invariant\(:(\w+)\)/, 1].to_s) }
     return [] if missing.empty?
 
-    at = text.rindex(/^end\b/) or return []
-    head = text[0...at] #: String
-    tail = text[at..] #: String
-    File.write(path, head + missing.join("\n\n").gsub(/^(?=.)/, "  ") + "\n" + tail)
+    parsed = Prism.parse(text)
+    return [] unless parsed.success?
+
+    call = parsed.value.statements.body.find do |node|
+      node.is_a?(Prism::CallNode) && node.name == :everywhere && node.receiver&.slice == "Sequences" && node.block.is_a?(Prism::BlockNode)
+    end
+    return [] unless call.is_a?(Prism::CallNode) && (block = call.block).is_a?(Prism::BlockNode)
+
+    text.bytesplice(block.closing_loc.start_offset, 0, "\n" + missing.join("\n\n").gsub(/^(?=.)/, "  ") + "\n")
+    File.write(path, text)
     missing.map { it[/invariant\(:(\w+)\)/, 1].to_s }
   end
 
