@@ -885,8 +885,10 @@ end
       # A gate with a state between the two actions held after its batch load.
       rows = gate[:loaded] #: Array[loaded_row]
       relation = gate[:relation] #: ActiveRecord::Relation
-      rows.each do |klass, id, (column, loaded)|
-        next unless column
+      rows.each do |klass, id, state|
+        next unless state
+
+        column, loaded = state
 
         set = between[[klass, id]]&.last
         now = klass.unscoped.find_by(id:)&.[](column)
@@ -1250,7 +1252,7 @@ end
           end
           line[:writes] = row_changes(before, runner.snapshot)
           after = outside_digest
-          line[:outside] = after.select { |id, (_, state)| fakes.key?(id) && fakes[id][1] != state }.map { it[1][0] }.uniq.sort
+          line[:outside] = after.select { |id, (_, state)| fakes.key?(id) && fakes[id][1] != state }.map { it[1][0] }.uniq.sort_by(&:to_s)
           io.puts JSON.generate(line)
         end
       end
@@ -1504,7 +1506,7 @@ end
         end
       end
     end
-    stats.each { |name, st| st[:outside] = outside_classes[name].map(&:name).sort }
+    stats.each { |name, st| st[:outside] = outside_classes[name].map(&:name).sort_by(&:to_s) }
     actions.each { stats[it.name] }
     stats
   ensure

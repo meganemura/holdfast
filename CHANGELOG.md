@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Observing changes to named and anonymous outside services together keeps the anonymous entry as JSON `null` before the names, instead of failing to sort them.
+
 - A command that ends clears its line in `.holdfast/turn.lock`, so a command that waits names the one that holds the turn, never one that already ended.
 - `holdfast check` refuses a malformed suspicion before it learns the record, so a typo is reported at once and not after the database setup and the boot test. Outside a git repository, setup no longer prints git's own `fatal: not a git repository` lines.
 - The boot test that setup runs is found in a spec folder that is a tracked symlink. Before, git listed only the symlink, no spec counted as committed, and setup ran no boot test.

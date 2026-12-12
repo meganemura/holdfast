@@ -16,7 +16,7 @@ require_relative "skill_examples_test"
 class SqliteTest < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
 
-  def sqlite_clinic(dir)
+  def sqlite_clinic(dir, sequences: false)
     sqlite = Gem::Specification.find_all_by_name("sqlite3").max_by(&:version)
     unless sqlite
       flunk "HOLDFAST_SQLITE=required and the sqlite3 gem is not installed" if ENV["HOLDFAST_SQLITE"] == "required"
@@ -26,6 +26,10 @@ class SqliteTest < Minitest::Test
     FileUtils.cp_r(File.join(__dir__, "fixture", "clinic"), app)
     gemfile = File.join(app, "Gemfile")
     File.write(gemfile, File.read(gemfile).sub(/^gem "pg".*$/, %(gem "sqlite3", "#{sqlite.version}")))
+    if sequences
+      require_relative "../lib/holdfast/version"
+      File.open(gemfile, "a") { |file| file.puts %(gem "hegeltest", "#{Holdfast::HEGELTEST_VERSION}", require: false) }
+    end
     File.write(File.join(app, "config", "database.yml"), "test:\n  adapter: sqlite3\n  database: storage/test.sqlite3\n  timeout: 5000\n")
     File.write(File.join(app, ".gitignore"), "/.holdfast/\n/log/\n/tmp/\n/storage/\n")
     out, status = Open3.capture2e({ "BUNDLE_GEMFILE" => gemfile }, "bundle", "lock", "--local", chdir: app)
@@ -35,6 +39,32 @@ class SqliteTest < Minitest::Test
     git.("add", "-A")
     git.("commit", "-qm", "clinic")
     app
+  end
+
+  def test_observe_keeps_changes_to_both_named_and_anonymous_fakes
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~RUBY
+        require_relative "config/environment"
+        require "active_support/testing/time_helpers"
+        require "holdfast/sequences/sequences"
+        class Gateway; end
+        anonymous = Class.new(Gateway)
+        fakes = [Gateway.new, anonymous.new]
+        definition = Sequences::Definition.new(:payments)
+        definition.setup {}
+        definition.outside_calls(Gateway)
+        definition.action(:charge) do
+          fakes.each { |fake| fake.instance_variable_set(:@charged, true) }
+          "charged"
+        end
+        Sequences.observe(definition, out: "observed.jsonl")
+      RUBY
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile"), "SEQ_OBSERVE_LENGTH" => "1" }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      assert_equal [nil, "Gateway"], JSON.parse(File.read(File.join(app, "observed.jsonl"))).fetch("outside")
+    end
   end
 
   # The clinic as an app that does not load Active Job: no railtie, no jobs.
