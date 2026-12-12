@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Suspicion lists and compound expectations now keep commas and operators inside strings with escaped quotes, and recognize a closing quote after an even number of backslashes.
 - Invalid YAML in `holdfast check --suspect` now reports a usage error with the source and available location. Files and inline suspicions both report disallowed YAML without a backtrace.
 
 - The signatures describe the jitcatch methods holdfast uses through interfaces and load Prism and Hegel types through the gem manifest.

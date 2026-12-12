@@ -60,6 +60,21 @@ def test_ruby_in_place_of_the_attributes_and_plain_values_build_without_a_factor
     assert_empty Holdfast::Check.expectation("a.b == 1")[:parts]
   end
 
+  def test_escaped_quotes_keep_separators_inside_strings
+    comparison = 'result == "a\",b || c"'
+    assert_equal [comparison, "no error"], Holdfast::Check.flow_items("#{comparison}, no error")
+    assert_equal [[comparison, "no error"], ["&&"]], Holdfast::Check.logic_split("#{comparison} && no error")
+    backslash = 'result == "' + "\\" * 2 + '"'
+    assert_equal [[backslash, "no error"], ["||"]], Holdfast::Check.logic_split("#{backslash} || no error")
+    assert_equal [["x"], []], Holdfast::Check.logic_split("x")
+  end
+
+  def test_omitted_and_zero_call_counts_are_distinct
+    assert_equal "calls(A, :x).any?", Holdfast::Check.expectation("A x")[:ruby]
+    assert_equal "calls(A, :x).size == 0", Holdfast::Check.expectation("A x 0 times")[:ruby]
+    assert_equal "calls(A, :x).size == 1", Holdfast::Check.expectation("A x once")[:ruby]
+  end
+
   def test_short_forms_combine_with_and_and_or
     e = Holdfast::Check.expectation('no error && fine.status == "waived"')
     assert_equal '(error.nil?) && fine.status == "waived"', e[:ruby]

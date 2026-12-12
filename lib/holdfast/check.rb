@@ -146,13 +146,13 @@ module Holdfast
       # In `expect: [no error, calls(X, :y).empty?]` each item is quoted,
       # since `:y` in a YAML flow list is not a value.
       text = text.gsub(/^(\s*(?:-\s+)?(?:race|expect):[ \t]+)\[(.*)\][ \t]*$/) do
-        list = $2 #: String
+        list = $2 or raise "missing flow list"
         "#{$1}[#{flow_items(list).map { |item| Prism.parse(item).value.statements.body.then { _1.size == 1 && _1.first.is_a?(Prism::StringNode) } ? item : quote.(item) }.join(", ")}]"
       end
       text = text.gsub(/^(\s*(?:-\s+)?(?:says|do|expect|pause):[ \t]+)(?!['"\[{|>])(\S.*?)[ \t]*$/) { "#{$1}#{quote.($2)}" }
       text = text.gsub(/^(\s*(?:race|expect):[ \t]*\n)((?:\s+-[ \t]+.*\n?)+)/) do
-        head = $1 #: String
-        items = $2 #: String
+        head = $1 or raise "missing list key"
+        items = $2 or raise "missing block list"
         head + items.gsub(/^(\s+-[ \t]+)(?!['"\[{|>])(\S.*?)[ \t]*$/) { "#{$1}#{quote.($2)}" }
       end
       text.gsub(/^(\s+\w+:[ \t]+)(?!['"\[{|>&*!])(\S.*: .*?)[ \t]*$/) { "#{$1}#{quote.($2)}" }
@@ -165,9 +165,11 @@ module Holdfast
       items = [+""]
       depth = 0
       quote = nil #: String?
+      escaped = false
       text.each_char do |c|
         if quote
-          quote = nil if c == quote
+          quote = nil if c == quote && !escaped
+          escaped = !escaped && c == "\\"
         elsif %w[" '].include?(c) then quote = c
         elsif "([{".include?(c) then depth += 1
         elsif ")]}".include?(c) then depth -= 1
@@ -223,8 +225,8 @@ module Holdfast
       raise Holdfast::Error, "#{label}: `expect` reads #{unset.join(", ")}, which no `do` sets; set it in `do`, or read the record by its `given` name" if unset.any?
       # Named by its text, not its place in the file: a kept spec from an
       # earlier run is the same suspicion only when it says the same thing.
-      text = says.empty? ? acts.first : says #: String
-      stem = Holdfast.slug(text).tr("-", "_")[0, 44] #: String
+      text = says.empty? ? acts.fetch(0) : says
+      stem = Holdfast.slug(text).tr("-", "_").each_char.take(44).join
       Suspicion.new(id: "#{stem.sub(/_\z/, "")}_#{Digest::SHA1.hexdigest(text)[0, 6]}",
                     says:, given:, acts:, pause: h["pause"]&.to_s,
                     expects:, calls:, errors:, source: from, shared:)
@@ -275,7 +277,11 @@ module Holdfast
         call = [$1, $2] #: [String, String]
         { text: t, ruby: "calls(#{$1}, :#{$2}).empty?", observe: "calls(#{$1}, :#{$2})", calls: [call], errors: false }
       when /\A([A-Z][\w:]*) (\w+)(?: (once|twice|(\d+) times))?\z/
-        n = { "once" => 1, "twice" => 2 }[$3] || $4&.to_i
+        n = case $3
+            when "once" then 1
+            when "twice" then 2
+            else $4&.to_i
+            end
         call = [$1, $2] #: [String, String]
         { text: t, ruby: n ? "calls(#{$1}, :#{$2}).size == #{n}" : "calls(#{$1}, :#{$2}).any?", observe: "calls(#{$1}, :#{$2})", calls: [call], errors: false }
       end
@@ -296,17 +302,19 @@ module Holdfast
       ops = [] #: Array[String]
       depth = 0
       quote = nil #: String?
+      chars = text.chars
+      escaped = false
       i = 0
-      while i < text.size
-        c = text[i] #: String
+      while i < chars.size
+        c = chars.fetch(i)
         if quote
-          quote = nil if c == quote && text[i - 1] != "\\"
+          quote = nil if c == quote && !escaped
+          escaped = !escaped && c == "\\"
         elsif %w[" '].include?(c) then quote = c
         elsif "([{".include?(c) then depth += 1
         elsif ")]}".include?(c) then depth -= 1
-        elsif depth.zero? && %w[&& ||].include?(text[i, 2])
-          op = text[i, 2] #: String
-          ops << op
+        elsif depth.zero? && (c == "&" || c == "|") && chars[i + 1] == c
+          ops << c + c
           pieces << +""
           i += 2
           next
