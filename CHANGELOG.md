@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Invalid YAML in `holdfast check --suspect` now reports a usage error with the source and available location. Files and inline suspicions both report disallowed YAML without a backtrace.
+
 - The signatures describe the jitcatch methods holdfast uses through interfaces and load Prism and Hegel types through the gem manifest.
 
 - A report with no rows writes an empty JSON Lines file. A blank line used to make JSON readers fail.

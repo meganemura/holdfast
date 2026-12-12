@@ -4,6 +4,18 @@ require "tempfile"
 require_relative "../lib/holdfast"
 
 class CheckParseTest < Minitest::Test
+  def test_invalid_suspicion_names_the_input_before_setup
+    error = assert_raises(Holdfast::Error) { parse("{bad: [") }
+    assert_match(/\.yml: line \d+ column \d+:/, error.message)
+    error = assert_raises(Holdfast::Error) { Holdfast::Check.parse([], ["{bad: ["]) }
+    assert_match(/--suspect: line \d+ column \d+:/, error.message)
+  end
+
+  def test_disallowed_yaml_is_a_usage_error
+    error = assert_raises(Holdfast::Error) { Holdfast::Check.parse([], ["{given: *missing}"]) }
+    assert_match(/--suspect:/, error.message)
+  end
+
   def parse(text)
     Tempfile.create(["s", ".yml"]) do |f|
       f.write(text)

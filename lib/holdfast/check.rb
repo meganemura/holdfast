@@ -107,18 +107,26 @@ module Holdfast
     # --suspect is one suspicion as a YAML flow mapping.
     #: (Array[String] files, Array[String] inline) -> Array[Suspicion]
     def self.parse(files, inline)
+      read_yaml = lambda do |text, source|
+        YAML.safe_load(quote_ruby(text), aliases: false)
+      rescue Psych::SyntaxError => e
+        line, column = e.line, e.column
+        location = [("line #{line}" if line), ("column #{column}" if column)].compact.join(" ")
+        detail = [location, e.problem || e.message].reject(&:empty?).join(": ")
+        raise Holdfast::Error, "#{source}: #{detail}; a value that holds `: ` or starts with a quote must be quoted ('...')"
+      rescue Psych::Exception => e
+        raise Holdfast::Error, "#{source}: #{e.message}"
+      end
       raw = files.flat_map do |f|
         doc = begin
-          YAML.safe_load(quote_ruby(File.read(f)), aliases: false)
+          read_yaml.call(File.read(f), f)
         rescue SystemCallError => e
           raise Holdfast::Error, "#{f}: #{e.message.sub(/ @ \w+ - .*/, "")}"
-        rescue Psych::SyntaxError => e
-          raise Holdfast::Error, "#{f}: line #{e.line} column #{e.column}: #{e.problem}; a value that holds `: ` or starts with a quote must be quoted ('...')"
         end
         doc = doc["suspicions"] if doc.is_a?(Hash) && doc.key?("suspicions")
         Array(doc).map { [_1, f] }
       end
-      raw += inline.map { [YAML.safe_load(quote_ruby(_1)), "--suspect"] }
+      raw += inline.map { [read_yaml.call(_1, "--suspect"), "--suspect"] }
       raise Holdfast::Error, "no suspicion given; pass a YAML file or --suspect" if raw.empty?
 
       list = raw.each_with_index.map { |(h, from), i| suspicion(h, i, from) }
