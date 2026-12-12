@@ -69,6 +69,51 @@ class SqliteTest < Minitest::Test
     end
   end
 
+  def test_a_failed_setup_or_action_keeps_the_original_error_without_a_backtrace
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir, sequences: true)
+      script = <<~'CODE'
+        require "holdfast/sequences/propose"
+        error = Class.new(StandardError) { def backtrace = nil }
+        def setup_message(&setup)
+          definition = Sequences::Definition.new("calendar", shared: false)
+          definition.setup(&setup)
+          Sequences::Runner.new(definition).reset!
+        rescue StandardError => e
+          [e.class.name, e.message]
+        end
+        setup = setup_message { raise error, "missing calendar" }
+        factory = setup_message { create(:missing_factory) }
+        empty = setup_message { world_size(:appointments, 4..2) }
+        definition = Sequences::Definition.new("visit", shared: false)
+        definition.setup { world_size(:appointments, 1..2) }
+        runner = Sequences::Runner.new(definition)
+        runner.reset!(sizes: [10])
+        definition.action(:book) { raise error, "missing date" }
+        stats = Sequences.probe(definition, walks: 1, steps: 1)
+        definition.action(:book) { raise error, "" }
+        blank = Sequences.probe(definition, walks: 1, steps: 1)
+        definition.action(:book) { 503 }
+        failed = Sequences.probe(definition, walks: 1, steps: 1)
+        puts JSON.generate([setup, factory, empty, runner.log.first[:label],
+                            stats[:book][:errors], blank[:book][:errors], failed[:book][:errors]])
+      CODE
+      env = { "RAILS_ENV" => "test", "BUNDLE_GEMFILE" => File.join(app, "Gemfile") }
+      out, status = Open3.capture2e(env, RbConfig.ruby, "-I#{ROOT}/lib", "-e", script, chdir: app)
+      assert status.success?, out
+      setup, factory, empty, label, errors, blank, failed = JSON.parse(out.lines.last)
+      assert_equal "Sequences::SetupError", setup.first
+      assert_includes setup.last, "missing calendar"
+      assert_includes factory.last, "create(:missing_factory) failed"
+      assert_includes empty.last, "appointments"
+      assert_includes empty.last, "4..2"
+      assert_equal "appointments 2", label
+      assert_equal({ "missing date" => 1 }, errors)
+      assert_equal({ "Sequences::Failure" => 1 }, blank)
+      assert_equal({ "book answered HTTP 503" => 1 }, failed)
+    end
+  end
+
   def test_an_empty_probe_leaves_the_fixture_alone
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir, sequences: true)

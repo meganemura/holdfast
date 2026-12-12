@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Setup and probe reports keep the original error when a backtrace is missing. An empty world size range now names the pool and range in the setup error.
 - An empty probe leaves the test database alone. New invariants go into the shared rules even when a helper follows them in the file.
 - Session drafts follow multiline record lookups and their `where` conditions. Setup also links a factory to an optional parent named by its kind when it has no other associations.
 - Nested route drafts use the concrete parent's foreign key even if a polymorphic association comes first. API routes without static path components use the root resource.

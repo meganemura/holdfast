@@ -442,16 +442,21 @@ def self.[](name) = registry.fetch(name)
 
     #: (Symbol factory_call, Array[untyped] args, Hash[Symbol, untyped] kw, StandardError e) -> SetupError
     def setup_error(factory_call, args, kw, e)
-      where = caller_locations.find do
-        path = it.path #: String
-        here = __dir__ #: String
-        path.start_with?(Rails.root.to_s) && !path.start_with?(here) && !path.include?("/spec/support/")
+      here = __dir__
+      location = ""
+      caller_locations.each do |frame|
+        path = frame.path or next
+        next unless path.start_with?(Rails.root.to_s)
+        next if (here && path.start_with?(here)) || path.include?("/spec/support/")
+
+        location = " at #{path.delete_prefix("#{Rails.root}/")}:#{frame.lineno}"
+        break
       end
       # A record's whole inspect pushed the error itself off the one line a
       # report shows, so a record is named by its class and id.
       show = ->(v) { v.is_a?(ActiveRecord::Base) ? "#<#{v.class.name} #{v.id || "new"}>" : v.inspect }
       call = (args.map(&show) + kw.map { |k, v| "#{k}: #{show.(v)}" }).join(", ")
-      SetupError.new("#{factory_call}(#{call}) at #{where&.path&.sub("#{Rails.root}/", "")}:#{where&.lineno} failed: #{e.class}: #{e.message}")
+      SetupError.new("#{factory_call}(#{call})#{location} failed: #{e.class}: #{e.message}")
     end
 end
 
@@ -499,19 +504,23 @@ end
       Sequences.empty_tables
       FactoryBot.rewind_sequences if defined?(FactoryBot)
       queue = sizes&.dup
-      world = [] #: Array[[Symbol, Integer?]]
+      world = [] #: Array[[Symbol, Integer]]
       @ctx.sizer = lambda do |name, range|
-        n = queue ? (queue.shift || range.min) : draw ? draw.int(range) : range.max #: Integer
-        n.clamp(range.min, range.max).tap { world << [name, it] }
+        low, high = range.min, range.max
+        raise SetupError, "no world size for #{name} in #{range.inspect}" unless low && high
+
+        n = queue ? (queue.shift || low) : draw ? draw.int(range) : high
+        n.clamp(low, high).tap { world << [name, it] }
       end
       begin
         at_clock { @definition.run_setup(@ctx) }
       rescue SetupError
         raise
       rescue StandardError => e
-        trace = e.backtrace #: Array[String]
-        where = trace.find { it.include?("/spec/") && !it.include?("/spec/support/") } || trace.first #: String
-        raise SetupError, "setup failed at #{where.sub("#{Rails.root}/", "")}: #{e.class}: #{e.message}"
+        trace = e.backtrace || []
+        where = trace.find { it.include?("/spec/") && !it.include?("/spec/support/") } || trace.first
+        location = where ? " at #{where.delete_prefix("#{Rails.root}/")}" : ""
+        raise SetupError, "setup failed#{location}: #{e.class}: #{e.message}"
       end
       @log = []
       @log << { step: :world, args: world.map(&:last), label: world.map { "#{_1} #{_2}" }.join(", ") } unless world.empty?
@@ -958,7 +967,7 @@ end
     rescue Failure
       raise
     rescue StandardError => e
-      trace = e.backtrace #: Array[String]
+      trace = e.backtrace || []
       raise Failure.new("#{action.name} raised #{e.class}: #{e.message}\n  #{trace.grep(%r{/app/}).first(3).join("\n  ")}", log: @log, definition: @definition)
     end
 
@@ -1359,7 +1368,7 @@ end
     begin
       with_zone("UTC") { Hegel::Stateful.run(machine_for(definition, runner).new, tc, step_count:) }
     rescue Exception => e
-      trace = e.backtrace #: Array[String]
+      trace = e.backtrace || []
       $stderr.puts "  case ended: #{e.class}: #{e.message[0, 200]} #{trace.first(6).join(" | ")}" if ENV["SEQ_DEBUG"]
       raise
     end
@@ -1432,14 +1441,14 @@ end
     # rare one (an invalid kind) and hide the one every other draw met.
     examples = @examples ||= {} #: Hash[String, Hash[String, Integer]]
     seen = (examples[name.to_s] ||= Hash.new(0))
-    text = outcome.to_s[0, 160] #: String
+    text = outcome.to_s[0, 160].to_s
     seen[text] += 1 if seen.key?(text) || seen.size < 3
   end
 
   #: (outcome? outcome) -> String
   def self.kind(outcome)
-    # The first 30 characters of a String are a String, if only an empty one.
-    kind = outcome.to_s[/\A(refused: [\w:]+|HTTP \d\d\d refused|HTTP \d|ok|paused, second waited on a lock|paused|no outside call)/] || outcome.to_s[0, 30] #: String
+    text = outcome.to_s
+    kind = text[/\A(refused: [\w:]+|HTTP \d\d\d refused|HTTP \d|ok|paused, second waited on a lock|paused|no outside call)/] || text[0, 30].to_s
     kind.sub(/HTTP (\d)(\d\d)?/, 'HTTP \1xx')
   end
 
@@ -1520,7 +1529,9 @@ end
           refusals = stats[action.name][:refusals]
           refusals << outcome.to_s[0, 200] if kind(outcome).include?("refused") && refusals.size < 3 && !refusals.include?(outcome.to_s[0, 200])
         rescue Failure => e
-          error = e.cause ? e.cause.class.name : e.message.lines.first.strip[0, 80] #: String
+          cause = e.cause
+          error = cause&.class&.name || (cause || e).message.lines.first.to_s.strip[0, 80].to_s
+          error = "Sequences::Failure" if error.empty?
           stats[action.name][:errors][error] += 1
         end
       end
@@ -1680,8 +1691,8 @@ def self.diff(a, b, noise)
     other = b.fetch(table)
     next [{ column: table, text: "#{table}: #{rows.size} rows vs #{other.size} rows" }] if rows.size != other.size
 
-    rows.zip(other).flat_map do |x, y|
-      y = y #: Hash[String, untyped]
+    rows.each_with_index.flat_map do |x, index|
+      y = other.fetch(index)
       x.filter_map do |col, v|
         next if v == y[col] || noise.include?("#{table}.#{col}")
 
