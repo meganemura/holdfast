@@ -25,6 +25,9 @@ top = 2**31 - 1 #: Integer
 seeds = take.("--seeds", Array.new(3) { rand(1..top) }.join(",")) #: String
 limit = Integer(take.("--timeout", 3600))
 json_out = take.("--json", nil)
+abort "-j must be positive" unless jobs.positive?
+abort "--cases must be positive" unless cases.positive?
+abort "--timeout must be positive" unless limit.positive?
 defs = ENV.fetch("SEQUENCES_OUT", "spec/sequences")
 files = args.empty? ? Dir["#{defs}/*.rb"].reject { File.basename(it) == "invariants.rb" }.sort : args
 abort "no definitions in #{defs}: holdfast run drafts them" if files.empty?
@@ -69,7 +72,7 @@ lock = Mutex.new
 #
 #   class Object
 #     private def hint: (Holdfast::json_value text, Array[Holdfast::json_value] params) -> String
-#     private def clean_refusal: (Holdfast::json_value text) -> String?
+#     private def clean_refusal: (Holdfast::json_value text) -> String
 #     private def scope: (Holdfast::json report) -> [Integer, Integer, Array[String]]
 #     private def verdict: (area_result r, Integer limit) -> [String, String, String]
 #   end
@@ -96,7 +99,10 @@ def hint(text, params)
   end
 end
 
-def clean_refusal(text) = text.to_s.sub(/\A(HTTP \d+ )?refused: /, "").gsub(/\s+/, " ")[0, 70]
+def clean_refusal(text)
+  reason = text.to_s.sub(/\A(HTTP \d+ )?refused: /, "").gsub(/\s+/, " ").strip
+  reason.empty? ? "no reason recorded" : reason.each_char.take(70).join
+end
 
 # An action reached its target when one run ended other than refused; one
 # that was only refused, never drawn, or left as TODO checked nothing.
@@ -209,7 +215,7 @@ width = rows.map { it[0].size }.max
 puts format("%-#{width}s  %-7s  %s", "area", "reached", "verdict")
 rows.each do |name, kind, reached, text, r|
   first, *rest = text.lines
-  first = first #: String
+  first ||= kind
   puts format("%-#{width}s  %-7s  %s", name, reached, first.chomp)
   rest.each { puts "#{" " * (width + 9)}#{it}" }
   puts format("%-#{width}s  %-7s  log: %s (%d s)", "", "", r[:log].sub("#{Dir.pwd}/", ""), r[:seconds]) unless kind == "clean"

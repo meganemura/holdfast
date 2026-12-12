@@ -79,8 +79,13 @@ module Holdfast
         warnings = change.changed? ? brief["warnings"].map { "jitcatch warning: #{_1}" } : [] #: Array[String]
         notes = removed.map { "removed: #{_1["name"]}" } + warnings
         notes << "outside app/ and lib/, not checked: #{outside.first(5).map { _1["name"] }.join(", ")}#{" and #{outside.size - 5} more" if outside.size > 5}" if outside.any?
-        notes << "tests chosen by #{brief["existing_tests_via"]}" unless change.changed?
-        notes << "tests chosen by #{brief["existing_tests_via"]}#{" (#{record.coverage})" if record.coverage}; a row counts a test only when it reached the changed lines in this run" if change.changed?
+        selection = "tests chosen by #{brief["existing_tests_via"]}"
+        if change.changed?
+          coverage = record.coverage
+          selection += " (#{coverage})" if coverage
+          selection += "; a row counts a test only when it reached the changed lines in this run"
+        end
+        notes << selection
         Result.new(targets:, verdicts:, notes:)
       end
 

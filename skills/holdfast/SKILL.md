@@ -87,7 +87,7 @@ An error that app code raised is how the action ended, and `expect` is checked a
 holdfast run [--base REF] [--intent TEXT] [--target NAME]... [--only NAME]... [--sequences] [--observe] [--budget SECONDS]
 ```
 
-On a large app it takes minutes: start it in the background, write suspicions while it runs, and read its rows before you report. It compares the working tree with the merge base of REF. Each changed method gets a row; so do the callers of a changed constant or scope, one and two calls up, ranked first. On base and head it runs the tests that name each target, the test files the change edited, your evidence tests, and pins it drafts from the method's parameters. A test counts only when its own example reached the changed lines, not when another example in its file did.
+On a large app it takes minutes: start it in the background, write suspicions while it runs, and read its rows before you report. It compares the working tree with the merge base of REF. Each changed method gets a row; so do the callers of a changed constant or scope, one and two calls up, ranked first. On base and head it runs the tests that name each target, the test files the change edited, your evidence tests, and pins it drafts from the method's parameters. A reader reached only by a new spec without a base result or by an unchecked example still needs a comparable test. A test counts only when its own example reached the changed lines, not when another example in its file did.
 
 For `--observe`, check both sides’ logs in `.holdfast/runs/observe/` if an ordering is incomplete. A reported difference can still be valid even when other steps are `unchecked`. A pin distinguishes a missing key from an explicit null.
 

@@ -117,8 +117,9 @@ module Holdfast
           own = methods.find { o.source.origin !~ /kept|authored/ && o.source.targets.include?(_1.name) }
           hit = methods.select { reached?(diff, o, _1, lines) }
           stem = File.basename(o.source.path).sub(/_(spec|test)\.rb\z/, "")
-          own ||= hit.find { |m| m.name.split(/[#.]/).first.split("::").map { Holdfast.snake(_1) }.include?(stem) } || hit.first
-          [i, own&.name]
+          named = hit.find { |m| m.name.split(/[#.]/).first.split("::").map { Holdfast.snake(_1) }.include?(stem) }
+          owner = own || named || hit.first
+          [i, owner&.name]
         end
       end
 
@@ -163,7 +164,7 @@ module Holdfast
           Verdict.of(target: t.name, scope:, stage: "under:#{elsewhere.first}", kind: "unchecked", reason: "added; its callers are its only comparison, and #{elsewhere.first} fails",
                      evidence: details, next_step: "settle #{elsewhere.first} first, then holdfast run")
         elsif meant.any?
-          first = meant.first #: Diff::Outcome
+          first = meant.fetch(0)
           Verdict.of(target: t.name, stage: "diff", scope:, kind: "intended_change", reason: "#{count(meant, first)} differs as marked: #{difference(first, 1)}",
                      evidence: details, repro: first.repro, next_step: "confirm the head value is the one the intent wants")
         elsif agree.any? && (undrawn = Drawn.missing(Drawn.needs(change, t, lines), reached, diff.reach)).any?
@@ -233,14 +234,17 @@ module Holdfast
       # +value+ is the changed value the readers read, as jitcatch names it.
       #: (String value, Array[Target] readers, Diff::Result diff, owners owner, Change change) -> Verdict
       def self.value_row(value, readers, diff, owner, change)
-        ran = diff.outcomes.each_with_index.select { |o, _| readers.any? { reads_line?(diff, o, _1) } }
+        ran = diff.outcomes.each_with_index.select do |o, _|
+          !%w[no_base unchecked].include?(o.kind) && readers.any? { reads_line?(diff, o, _1) }
+        end
         bad = ran.select { |o, i| o.kind == "unintended_change" && owner[i].nil? }.map(&:first)
         unreached = readers.reject { |r| ran.any? { |o, _| reads_line?(diff, o, r) } }
-        details = readers.map { |r| "#{r.file}:#{r.line} #{r.why.first.sub(/ \(.*\)\z/, "")}: #{unreached.include?(r) ? "no test reached it" : "reached by #{ran.count { |o, _| reads_line?(diff, o, r) }} test(s)"}" }
+        details = readers.map { |r| "#{r.file}:#{r.line} #{r.why.first.sub(/ \(.*\)\z/, "")}: #{unreached.include?(r) ? "no comparable test reached it" : "reached by #{ran.count { |o, _| reads_line?(diff, o, r) }} test(s)"}" }
         if bad.any?
           Verdict.of(target: value, stage: "readers", evidence: ["#{bad.size} failing test(s), first #{bad.first.place}"] + details,
                      kind: "unintended_change", reason: "a test that reads it fails on head: #{difference(bad.first)}", repro: bad.first.repro, next_step: bad.first.next_step)
-        elsif unreached.empty? && (undrawn = Drawn.missing(Drawn.lookup(Drawn.constants(change), value.to_s)&.then { Drawn.members_needs(value.to_s, _1) } || [], ran.map(&:first), diff.reach)).any?
+        elsif unreached.empty? && (entry = Drawn.lookup(Drawn.constants(change), value)) &&
+              (undrawn = Drawn.missing(Drawn.members_needs(value, entry), ran.map(&:first), diff.reach)).any?
           Verdict.of(target: value, stage: "readers", kind: "unchecked", reason: "every reader was reached by a test, but no input drew #{undrawn.first(3).map(&:label).join(", ")}",
                      evidence: undrawn.map { "not drawn: #{_1.label} (#{_1.why})" } + details,
                      next_step: "write a test or a suspicion (holdfast check) whose record holds #{undrawn.first.label} and that runs #{readers.first.name}; then holdfast run")
@@ -250,7 +254,7 @@ module Holdfast
         else
           r = unreached.first
           sentence = r.reader ? r.reader["test"] : "Write a test that runs #{r.name}."
-          Verdict.of(target: value, stage: "readers", evidence: details, kind: "unchecked", reason: "#{unreached.size} of #{readers.size} reader(s) no test reached",
+          Verdict.of(target: value, stage: "readers", evidence: details, kind: "unchecked", reason: "#{unreached.size} of #{readers.size} reader(s) no comparable test reached",
                      next_step: "#{sentence} Put it in .holdfast/evidence/#{Holdfast.slug(r.name)}/, then holdfast run")
         end
       end

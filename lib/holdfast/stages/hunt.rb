@@ -113,11 +113,12 @@ module Holdfast
       # Drafts the areas into +dir+; a row only when drafting failed.
       #: (Change change, Record record, String dir, Hash[String, String] env) -> Verdict?
       def self.draft(change, record, dir, env)
-        probe_env = env.merge(record.database_url ? { "DATABASE_URL" => "#{record.database_url}_seq0" } : {})
+        url = record.database_url
+        probe_env = env.merge(url ? { "DATABASE_URL" => "#{url}_seq0" } : {})
         if (setup = record.side_setup)
           out, status = Open3.capture2e(probe_env, "/bin/sh", "-c", setup, chdir: change.root)
           unless status.success?
-            error = Record.failure_lines(out).first.to_s
+            error = Record.failure_lines(out).first || Record.termination(status.exitstatus, status.termsig)
             return row("(sequences)", "unchecked", "the probe database did not set up: #{error[0, 300]}", ["setup: #{setup}"],
                        "fix the error it names, then holdfast run --learn")
           end

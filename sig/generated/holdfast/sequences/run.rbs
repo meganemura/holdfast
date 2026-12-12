@@ -10,7 +10,7 @@ type area_result = { file: String, log: String, seconds: Integer, status: Proces
 
 class Object
   private def hint: (Holdfast::json_value text, Array[Holdfast::json_value] params) -> String
-  private def clean_refusal: (Holdfast::json_value text) -> String?
+  private def clean_refusal: (Holdfast::json_value text) -> String
   private def scope: (Holdfast::json report) -> [ Integer, Integer, Array[String] ]
   private def verdict: (area_result r, Integer limit) -> [ String, String, String ]
 end
