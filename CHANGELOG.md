@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A report with no rows writes an empty JSON Lines file. A blank line used to make JSON readers fail.
+- The comparison of an agreeing test returns the declared three fields, with no next step.
+
+- `holdfast run` requires jitcatch 0.2.1 or later in the 0.x series so changes in an app inside a repository are checked from the app directory.
 - When a hunt refuses a proxied Net::HTTP request, the draft names the requested service instead of the proxy.
 
 - Observing changes to named and anonymous outside services together keeps the anonymous entry as JSON `null` before the names, instead of failing to sort them.

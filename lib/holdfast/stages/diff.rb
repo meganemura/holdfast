@@ -249,7 +249,7 @@ module Holdfast
           ["no_base", "new spec, no base side (base: #{test.dig("base", "message").to_s.lines.first.to_s.strip})", nil]
         in ["no_signal", _] if meant
           ["unchecked", "marked as meant to change, but passes on both sides", "make it state the new behavior so that it fails on base, or drop the change mark"]
-        in ["no_signal", _] then ["clean", "agrees"]
+        in ["no_signal", _] then ["clean", "agrees", nil]
         in ["candidate", "reported"] if meant
           ["intended_change", "differs, as marked", "confirm the head value is the one the intent wants"]
         in ["candidate", "reported"]

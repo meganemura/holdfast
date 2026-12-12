@@ -5,6 +5,11 @@ require "open3"
 require_relative "../lib/holdfast"
 
 class ChangeTest < Minitest::Test
+  def test_an_agreeing_test_has_no_next_step
+    result = Holdfast::Stages::Diff.classify({ "classification" => "no_signal" }, false)
+    assert_equal ["clean", "agrees", nil], result
+  end
+
   # A CI runner often has no git identity. The snapshot of an uncommitted
   # working tree must still work there.
   def test_an_uncommitted_edit_is_read_without_a_git_identity

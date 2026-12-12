@@ -41,6 +41,16 @@ class SqliteTest < Minitest::Test
     app
   end
 
+  def test_a_change_with_no_targets_writes_no_json_lines
+    Dir.mktmpdir do |dir|
+      app = sqlite_clinic(dir)
+      File.open(File.join(app, "app/models/appointment.rb"), "a") { |file| file.puts "# No behavior changed." }
+      out, status = holdfast(app, "run", "--budget", "30")
+      assert status.success?, out
+      assert_equal [], File.readlines(File.join(app, ".holdfast", "verdicts.jsonl")), out
+    end
+  end
+
   def test_observe_keeps_changes_to_both_named_and_anonymous_fakes
     Dir.mktmpdir do |dir|
       app = sqlite_clinic(dir, sequences: true)

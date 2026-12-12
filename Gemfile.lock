@@ -4,7 +4,7 @@ PATH
     holdfast (0.2.0)
       branchout (~> 0.1)
       hegeltest (= 0.5.1)
-      jitcatch (~> 0.1)
+      jitcatch (~> 0.2, >= 0.2.1)
 
 GEM
   remote: https://rubygems.org/
@@ -34,7 +34,7 @@ GEM
       ffi (~> 1.17, >= 1.17.4)
     hegeltest (0.5.1-x86_64-linux)
       ffi (~> 1.17, >= 1.17.4)
-    jitcatch (0.1.0)
+    jitcatch (0.2.1)
     json (3.1.0)
     language_server-protocol (3.17.0.6)
     listen (3.10.1)
@@ -134,7 +134,7 @@ CHECKSUMS
   hegeltest (0.5.1-arm64-darwin) sha256=c8865214eec3159a0412e9a07a457d830eb3e0a9e19a5dc33afb898fe876aac0
   hegeltest (0.5.1-x86_64-linux) sha256=7239514bc398865e103aed97c96ae2cec8bbdb399eb1424b428b4f10dff69c57
   holdfast (0.2.0)
-  jitcatch (0.1.0) sha256=8032f6c3ef9e78340a50806cc33b4ad54761c3c36f6c0109df147b0690e2e0a5
+  jitcatch (0.2.1) sha256=40aecb72175ec05f1943fa684e75eb92449d51f625590456cbec5cec714c617a
   json (3.1.0) sha256=3ce7ccf8fde58960177a3a756c31f292a4c1e1dedee884547096a5b0604e3bd8
   language_server-protocol (3.17.0.6) sha256=5ef2c0c138f8267e1bc631d3328347d354f96724b0af22f2c79516120443b7f0
   listen (3.10.1) sha256=4c3f32855657f348747da4dd2372ff3790d90a6b1d3e4f21a3706adb2d04783c

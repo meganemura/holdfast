@@ -57,6 +57,11 @@ jobs:
         run: |
           bundle install
           bundle install --gemfile test/fixture/clinic/Gemfile
+      - name: Require the SQLite fixture on Ruby 3.4
+        if: matrix.ruby == '3.4'
+        run: |
+          gem install sqlite3 --version 2.10.2 --no-document
+          echo "HOLDFAST_SQLITE=required" >> "$GITHUB_ENV"
       - name: Run the tests
         run: ruby -Ilib test/run.rb
       - name: Build the gem

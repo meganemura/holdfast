@@ -117,7 +117,7 @@ module Holdfast
       header = [result.change.header, ("intent: #{intent}" if intent),
                 *result.notes.map { "note: #{_1}" },
                 "seconds: #{result.seconds.map { "#{_1} #{_2}" }.join(", ")}"].compact
-      File.write(File.join(dir, "verdicts.jsonl"), result.verdicts.map(&:to_json_line).join("\n") + "\n")
+      File.open(File.join(dir, "verdicts.jsonl"), "w") { |file| result.verdicts.each { file.puts it.to_json_line } }
       File.write(File.join(dir, "summary.md"), Summary.markdown(header, result.verdicts, mode: result.change.mode))
       show
       result.verdicts.any? { %w[unintended_change bug_suspect].include?(_1.kind) } ? 2 : 0
@@ -130,7 +130,7 @@ module Holdfast
       rows, header, place = Check.run(root, files: files.map { File.expand_path(_1) }, inline: opts[:suspects], base: opts[:base], here: opts[:here])
       out = File.join(root, place.out)
       FileUtils.mkdir_p(out)
-      File.write(File.join(out, "check.jsonl"), rows.map(&:to_json_line).join("\n") + "\n")
+      File.open(File.join(out, "check.jsonl"), "w") { |file| rows.each { file.puts it.to_json_line } }
       File.write(File.join(out, "check.md"), Summary.markdown(header, rows, rows: "check.jsonl"))
       puts File.read(File.join(out, "check.md"))
       puts "rows: #{place.out}/check.jsonl; kept specs: #{place.specs}/"

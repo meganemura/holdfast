@@ -1,5 +1,5 @@
 # jitcatch ships no signatures. These are the parts of it that holdfast
-# calls, as jitcatch 0.1 defines them; the documents it returns are JSON.
+# calls, as jitcatch 0.2.1 defines them; the documents it returns are JSON.
 module JitCatch
   class Error < StandardError
   end
