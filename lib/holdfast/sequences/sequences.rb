@@ -142,9 +142,24 @@ module Sequences
     end
   end
 
+  # At the socket a proxied request names the proxy, not the service
+  # the area needs to fake. Check the destination before proxy lookup.
+  # @rbs module-self Net::HTTP
+  module HttpGate
+    private
+
+    #: () -> void
+    def connect
+      Sequences.real_network!(address, port)
+      super
+    end
+  end
+
   #: () -> void
   def self.refuse_network!
     require "socket"
+    require "net/http"
+    Net::HTTP.prepend(HttpGate) unless Net::HTTP <= HttpGate
     TCPSocket.prepend(NetworkGate) unless TCPSocket <= NetworkGate
     Socket.singleton_class.prepend(SocketGate) unless Socket.singleton_class <= SocketGate
   end

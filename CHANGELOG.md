@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- When a hunt refuses a proxied Net::HTTP request, the draft names the requested service instead of the proxy.
+
 - Observing changes to named and anonymous outside services together keeps the anonymous entry as JSON `null` before the names, instead of failing to sort them.
 
 - A command that ends clears its line in `.holdfast/turn.lock`, so a command that waits names the one that holds the turn, never one that already ended.

@@ -5,6 +5,7 @@
 target :lib do
   signature "sig", "sig-deps"
   check "lib"
+  library "net-http"
 
   library "hegeltest", "json", "fileutils", "open3", "tmpdir", "erb", "yaml", "prism", "optparse", "time", "digest", "date", "coverage", "etc", "timeout", "socket"
 end

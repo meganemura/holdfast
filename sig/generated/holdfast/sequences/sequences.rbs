@@ -137,6 +137,16 @@ module Sequences
     def tcp: (untyped host, untyped port, *untyped rest, **untyped kw) ?{ (*untyped) -> untyped } -> untyped
   end
 
+  # At the socket a proxied request names the proxy, not the service
+  # the area needs to fake. Check the destination before proxy lookup.
+  # @rbs module-self Net::HTTP
+  module HttpGate : Net::HTTP
+    private
+
+    # : () -> void
+    def connect: () -> void
+  end
+
   # : () -> void
   def self.refuse_network!: () -> void
 

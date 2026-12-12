@@ -240,7 +240,10 @@ class SqliteTest < Minitest::Test
         require "net/http"
 
         module ArrivalNotice
-          def self.send_for(appointment) = Net::HTTP.post(URI("http://notices.invalid/arrivals"), appointment.id.to_s)
+          def self.send_for(appointment)
+            client = Net::HTTP.new("notices.invalid", 80, "proxy.invalid", 8080)
+            client.post("/arrivals", appointment.id.to_s)
+          end
         end
       RUBY
       check_in = File.join(app, "app", "services", "check_in.rb")
