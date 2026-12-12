@@ -77,8 +77,8 @@ module Holdfast
       # : (Change, Record) -> Result
       def self.run: (Change, Record) -> Result
 
-      # : (Change, Record) -> JitCatch::Changes
-      def self.jitcatch: (Change, Record) -> JitCatch::Changes
+      # : (Change, Record) -> _ChangeBrief
+      def self.jitcatch: (Change, Record) -> _ChangeBrief
 
       # The brief names files from the repository's root; the rest of the
       # run names them from the app's.

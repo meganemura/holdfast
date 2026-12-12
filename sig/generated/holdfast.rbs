@@ -5,6 +5,26 @@ module Holdfast
   # result or a hunt table holds. Its values are whatever the file says.
   type json = Hash[String, untyped]
 
+  interface _ChangeBrief
+    def build: () -> json
+
+    def send: (Symbol, *untyped) -> untyped
+  end
+
+  interface _IndexedMethod
+    def file: () -> String
+
+    def bare_name: () -> String
+
+    def qualified: () -> String
+
+    def start_line: () -> Integer
+
+    def end_line: () -> Integer
+
+    def source: () -> String
+  end
+
   # One value of such a document, where a reader keeps it whole (a hunt
   # line's outcome or writes) and only prints or compares it.
   type json_value = nil | bool | Integer | Float | String | Array[json_value] | Hash[String, json_value]

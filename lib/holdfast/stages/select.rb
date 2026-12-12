@@ -84,7 +84,7 @@ module Holdfast
         Result.new(targets:, verdicts:, notes:)
       end
 
-      #: (Change, Record) -> JitCatch::Changes
+      #: (Change, Record) -> _ChangeBrief
       def self.jitcatch(change, record)
         base = change.changed? ? change.base : empty_parent(change)
         JitCatch::Changes.new(JitCatch::GitRepo.new(change.root), base, change.head, readers: change.changed?,

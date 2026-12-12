@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The signatures describe the jitcatch methods holdfast uses through interfaces and load Prism and Hegel types through the gem manifest.
+
 - A report with no rows writes an empty JSON Lines file. A blank line used to make JSON readers fail.
 - The comparison of an agreeing test returns the declared three fields, with no next step.
 

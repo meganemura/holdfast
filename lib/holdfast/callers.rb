@@ -25,7 +25,7 @@ module Holdfast
     # jitcatch's index of one side and its call graph are not part of its
     # published interface, so what `send` returns stays untyped here; only
     # the method records read from it are typed.
-    #: (JitCatch::Changes jc, json brief, Change change) -> Array[Target]
+    #: (_ChangeBrief jc, json brief, Change change) -> Array[Target]
     def self.targets(jc, brief, change)
       values = brief["methods"].filter_map { value_of(_1, brief, change) }
       return [] if values.empty?
@@ -71,7 +71,7 @@ module Holdfast
         name.split(/[#.]/).first.end_with?("Controller") || name.end_with?("#initialize")
     end
 
-    #: (String name, Value v, String through, Array[JitCatch::SourceIndex::Method] head_methods, Array[JitCatch::SourceIndex::Method] base_methods, Change change) -> Target?
+    #: (String name, Value v, String through, Array[_IndexedMethod] head_methods, Array[_IndexedMethod] base_methods, Change change) -> Target?
     def self.target(name, v, through, head_methods, base_methods, change)
       node = head_methods.find { _1.qualified == name } or return nil
       old = base_methods.find { _1.qualified == name }
@@ -86,7 +86,7 @@ module Holdfast
 
     # Test files at base that name the caller's method, or its class and a
     # request into it; coverage in the run decides which ones reached it.
-    #: (Change change, JitCatch::SourceIndex::Method node) -> Array[String]
+    #: (Change change, _IndexedMethod node) -> Array[String]
     def self.tests_for(change, node)
       bare = node.bare_name
       owner = node.qualified.split(/[#.]/).first.split("::").last

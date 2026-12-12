@@ -87,6 +87,15 @@ jobs:
       # show in the diff too.
       - name: Check that the committed signatures are current
         run: git add --intent-to-add sig && git diff --exit-code sig
+      - name: Validate the shipped signatures without Rails helpers or development stubs
+        run: |
+          gem build holdfast.gemspec --output "$RUNNER_TEMP/holdfast.gem"
+          gem unpack "$RUNNER_TEMP/holdfast.gem" --target "$RUNNER_TEMP"
+          bundle exec ruby -ryaml -e '
+            dir = ARGV.fetch(0)
+            deps = YAML.safe_load_file("#{dir}/manifest.yaml").fetch("dependencies")
+            exec "rbs", "-I", dir, *deps.flat_map { ["-r", _1.fetch("name")] }, "validate"
+          ' "$RUNNER_TEMP/holdfast/sig"
       - name: Check the types
         run: |
           # Steep logs FATAL or ERROR and skips the rest of a method when it
