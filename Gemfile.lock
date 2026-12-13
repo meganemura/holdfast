@@ -3,7 +3,7 @@ PATH
   specs:
     holdfast (0.2.0)
       branchout (~> 0.1)
-      hegeltest (= 0.5.1)
+      hegeltest (= 0.5.8)
       jitcatch (~> 0.2, >= 0.2.1)
 
 GEM
@@ -26,13 +26,13 @@ GEM
     ffi (1.17.4-x86_64-linux-gnu)
     ffi (1.17.4-x86_64-linux-musl)
     fileutils (1.8.1)
-    hegeltest (0.5.1)
+    hegeltest (0.5.8)
       ffi (~> 1.17, >= 1.17.4)
-    hegeltest (0.5.1-aarch64-linux)
+    hegeltest (0.5.8-aarch64-linux)
       ffi (~> 1.17, >= 1.17.4)
-    hegeltest (0.5.1-arm64-darwin)
+    hegeltest (0.5.8-arm64-darwin)
       ffi (~> 1.17, >= 1.17.4)
-    hegeltest (0.5.1-x86_64-linux)
+    hegeltest (0.5.8-x86_64-linux)
       ffi (~> 1.17, >= 1.17.4)
     jitcatch (0.2.1)
     json (3.1.0)
@@ -42,9 +42,9 @@ GEM
       rb-fsevent (~> 0.10, >= 0.10.3)
       rb-inotify (~> 0.9, >= 0.9.10)
     logger (1.7.0)
-    minitest (6.0.6)
+    minitest (6.1.0)
       drb (~> 2.0)
-      prism (~> 1.5)
+      prism (>= 1.5, < 3)
     parser (3.3.13.0)
       ast (~> 2.4.1)
       racc
@@ -82,7 +82,7 @@ GEM
     terminal-table (4.0.0)
       unicode-display_width (>= 1.1.1, < 4)
     tsort (0.2.0)
-    typegap (0.1.0)
+    typegap (0.2.0)
       steep (>= 2.1.0, < 2.2)
     unicode-display_width (3.3.0)
       unicode-emoji (~> 4.3)
@@ -106,10 +106,10 @@ PLATFORMS
 
 DEPENDENCIES
   holdfast!
-  minitest (= 6.0.6)
+  minitest (= 6.1.0)
   rbs-inline (= 0.14.0)
   steep (= 2.1.0)
-  typegap (= 0.1.0)
+  typegap (= 0.2.0)
 
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
@@ -129,17 +129,17 @@ CHECKSUMS
   ffi (1.17.4-x86_64-linux-gnu) sha256=9d3db14c2eae074b382fa9c083fe95aec6e0a1451da249eab096c34002bc752d
   ffi (1.17.4-x86_64-linux-musl) sha256=3fdf9888483de005f8ef8d1cf2d3b20d86626af206cbf780f6a6a12439a9c49e
   fileutils (1.8.1) sha256=2d541a1ee34a9ed5c4f054be8fb819a26b5d654488a31dc8806917cf448b9cc3
-  hegeltest (0.5.1) sha256=18560904850912e39db7f7d85296868d9cb02e9fc1a9c41d57e5a357f3df150a
-  hegeltest (0.5.1-aarch64-linux) sha256=8ea9004140a13fbd00b087295f8f26beb66ac5ea07ce3d1d251030b6f612960a
-  hegeltest (0.5.1-arm64-darwin) sha256=c8865214eec3159a0412e9a07a457d830eb3e0a9e19a5dc33afb898fe876aac0
-  hegeltest (0.5.1-x86_64-linux) sha256=7239514bc398865e103aed97c96ae2cec8bbdb399eb1424b428b4f10dff69c57
+  hegeltest (0.5.8) sha256=2f9b9811023fbe94b4eff3aac836dfae6e225770e85a60ac00cc89ca4a0b665c
+  hegeltest (0.5.8-aarch64-linux) sha256=db0f00e2611170404a9dd23a0a259684e3ae6935ed5d4b5b590950b9bd08ab54
+  hegeltest (0.5.8-arm64-darwin) sha256=77f30ae374644da8f19d9fa5a70e73d534c3ab3f3536f3d776bd0ea6bba379e4
+  hegeltest (0.5.8-x86_64-linux) sha256=87fccfb2a23ebca8df2031ad51925d7d538c9177f8cc742edcbe559b0d7dab37
   holdfast (0.2.0)
   jitcatch (0.2.1) sha256=40aecb72175ec05f1943fa684e75eb92449d51f625590456cbec5cec714c617a
   json (3.1.0) sha256=3ce7ccf8fde58960177a3a756c31f292a4c1e1dedee884547096a5b0604e3bd8
   language_server-protocol (3.17.0.6) sha256=5ef2c0c138f8267e1bc631d3328347d354f96724b0af22f2c79516120443b7f0
   listen (3.10.1) sha256=4c3f32855657f348747da4dd2372ff3790d90a6b1d3e4f21a3706adb2d04783c
   logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
-  minitest (6.0.6) sha256=153ea36d1d987a62942382b61075745042a2b3123b1cd48f4c3675af9cc7d6f1
+  minitest (6.1.0) sha256=ff373595aa8888631e8a5463986a76b3845346ae6d7fa46e139c1633d418076e
   parser (3.3.13.0) sha256=e02f9b63c2fe05b0c68f692ba4df89b3cb113b663964f75d988fbebfd6c3deca
   prism (1.9.0) sha256=7b530c6a9f92c24300014919c9dcbc055bf4cdf51ec30aed099b06cd6674ef85
   racc (1.8.1) sha256=4a7f6929691dbec8b5209a0b373bc2614882b55fc5d2e447a21aaa691303d62f
@@ -153,7 +153,7 @@ CHECKSUMS
   strscan (3.1.8) sha256=aae2db611a225559f21ffbb71765c9a4e60fd262534a9ea84f4f11c7f32f679e
   terminal-table (4.0.0) sha256=f504793203f8251b2ea7c7068333053f0beeea26093ec9962e62ea79f94301d2
   tsort (0.2.0) sha256=9650a793f6859a43b6641671278f79cfead60ac714148aabe4e3f0060480089f
-  typegap (0.1.0) sha256=a898f56ffda281ce84031f891c5ce5302e8000de52121dbee30c7854ff0f3799
+  typegap (0.2.0) sha256=8aa66a96164e74b0789966fcb4cf343ffd63bd9a59136c01e0b284f80cd2a841
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613
   unicode-emoji (4.3.0) sha256=11c02fa73290378c066bb0562cd4c87d8e1b706fbbe0059ca12746a4244de8ce
   uri (1.1.2) sha256=89292e98eabbef6248b0a0ed5e7e398e152f83f17560023a6d94a7f492b169fb

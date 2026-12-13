@@ -67,8 +67,8 @@ module Holdfast
     # : (Hash[String, json] draws, Integer cases, Integer seed) -> Array[Hash[String, json_value]]
     def drawn_values: (Hash[String, json] draws, Integer cases, Integer seed) -> Array[Hash[String, json_value]]
 
-    # : (json kind) -> Hegel::Generator
-    def generator: (json kind) -> Hegel::Generator
+    # : (json kind) -> Hegel::Generator[untyped]
+    def generator: (json kind) -> Hegel::Generator[untyped]
 
     # A JSON value of any shape, with each draw filled in.
     # : (json_value value, Hash[String, json_value] names) -> json_value

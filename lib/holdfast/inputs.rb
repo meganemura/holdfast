@@ -94,7 +94,7 @@ module Holdfast
       found + edges.map { |name, value| (found.first || {}).merge(name => value) }
     end
 
-    #: (json kind) -> Hegel::Generator
+    #: (json kind) -> Hegel::Generator[untyped]
     def generator(kind)
       g = Hegel::Generators
       case kind.keys.first
